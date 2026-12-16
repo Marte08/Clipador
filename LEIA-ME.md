@@ -18,7 +18,7 @@ Abra `iniciar.bat` antes da live e deixe a janela preta aberta. A página do Cli
 
 Na primeira vez, o programa baixa o modelo de voz (cerca de 1,6 GB). Faça isso antes da live, gerando clipes de uma gravação curta. A janela preta mostra se ele está usando a placa de vídeo.
 
-A posição da webcam já vem marcada no canto superior esquerdo, de forma aproximada. Com uma gravação na pasta, contorne a webcam com precisão na página e clique em **Salvar posição**.
+A posição da webcam já vem marcada no canto superior esquerdo, de forma aproximada. Com uma gravação na pasta, contorne a webcam com precisão na aba Ajustes e clique em **Salvar posição**.
 
 ### Ao vivo, direto da Kick
 
@@ -39,6 +39,21 @@ O programa percebe o arquivo crescendo e cria os clipes na hora. Outros formatos
 Cole o link do vídeo da Kick na página e clique em **Baixar e gerar clipes**. Se a Kick bloquear, baixe o vídeo pelo menu dele no site e coloque o arquivo na pasta das gravações.
 
 Gravações que já estavam na pasta só são processadas quando você clica em **Gerar clipes**.
+
+### Dois formatos de clipe
+
+- **TikTok e Reels:** em pé, com webcam em cima, jogo embaixo e legenda.
+- **Tela cheia:** deitado, igual à transmissão e sem legenda, para baixar e mandar aos amigos.
+
+Na aba Ajustes você escolhe qual sai quando fala "clipa", ou os dois. Em cada clipe há um botão para criar a versão no outro formato.
+
+### Buscar cena
+
+Esqueceu de falar "clipa"? Na aba **Buscar cena**, escolha a live e escreva algo que foi falado na cena, ou o horário dela (1:23:40). Também dá para clicar na régua da live. Veja o trecho, ajuste o começo e o fim e clique em **Criar clipe**.
+
+A busca usa o que foi **falado**, não o que aparece na imagem. Na primeira busca, o programa baixa um modelo pequeno (cerca de 220 MB). A busca por fala só funciona em lives que já foram ouvidas.
+
+Durante a live, o botão **Clipar agora** no topo da página salva os últimos segundos sem precisar falar nada.
 
 ### Espaço em disco
 

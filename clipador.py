@@ -2,6 +2,7 @@
 
 Uso:  python clipador.py      (abre http://127.0.0.1:8765 no navegador)
 """
+import difflib
 import hashlib
 import json
 import os
@@ -44,6 +45,7 @@ CONFIG_PADRAO = {
     "pasta_videos": str(RAIZ / "gravacoes"),
     "automatico": True,          # processa sozinho cada gravação nova
     "gatilhos": ["clipa", "klipa", "clipar"],
+    "formato": "vertical",       # vertical (TikTok e Reels), tela (gravação inteira) ou ambos
     "segundos_antes": 40,        # quanto do momento entra no clipe
     "margem_gatilho": 0.3,       # termina este tempo antes de você falar "clipa"
     "intervalo_minimo": 15,      # ignora um "clipa" repetido logo em seguida
@@ -65,7 +67,8 @@ SESSAO = secrets.token_hex(4)      # muda a cada abertura: a página percebe e s
 trava = threading.RLock()
 fila = queue.Queue()
 trabalho = {"texto": "", "progresso": 0, "erro": ""}
-aovivo = {"gravando": False, "texto": "", "erro": ""}
+aovivo = {"gravando": False, "video": "", "texto": "", "erro": ""}
+criando = set()                  # clipes pedidos na página que estão sendo montados
 versao = {"instalada": "", "nova": "", "novidade": "", "conferida": "", "falha": "", "atualizando": False, "erro": ""}
 
 
@@ -266,20 +269,25 @@ def codificador():
     return _codificador
 
 
-def renderizar(video, inicio, fim, palavras, cfg, destino):
+def filtro_vertical(cfg):
     x, y, w, h = cfg["webcam"]
     pos = min(1, max(0, float(cfg["posicao_jogo"])))
     cobrir = "scale={0}:{1}:force_original_aspect_ratio=increase,crop={0}:{1}"
-    filtro = (
-        f"[0:v]split[a][b];"
-        f"[a]crop=iw*{w:.5f}:ih*{h:.5f}:iw*{x:.5f}:ih*{y:.5f},{cobrir.format(1080, 640)},setsar=1[cam];"
-        f"[b]{cobrir.format(1080, 1280)}:(iw-1080)*{pos:.4f}:0,setsar=1[jogo];"
-        f"[cam][jogo]vstack,format=yuv420p"
-    )
+    return (f"[0:v]split[a][b];"
+            f"[a]crop=iw*{w:.5f}:ih*{h:.5f}:iw*{x:.5f}:ih*{y:.5f},{cobrir.format(1080, 640)},setsar=1[cam];"
+            f"[b]{cobrir.format(1080, 1280)}:(iw-1080)*{pos:.4f}:0,setsar=1[jogo];"
+            f"[cam][jogo]vstack,format=yuv420p")
+
+
+def renderizar(video, inicio, fim, palavras, cfg, destino, formato="vertical"):
     nome_ass = destino.stem + ".ass"
     ass = destino.parent / nome_ass
-    if cfg["legendas"] and criar_legenda(palavras, inicio, fim, ass):
-        filtro += f",ass={nome_ass}"
+    if formato == "tela":
+        filtro = "[0:v]scale='min(1920,iw)':-2,format=yuv420p"
+    else:
+        filtro = filtro_vertical(cfg)
+        if cfg["legendas"] and criar_legenda(palavras, inicio, fim, ass):
+            filtro += f",ass={nome_ass}"
     tmp = destino.with_name(destino.stem + ".parcial.mp4")
     try:
         rodar_ffmpeg(["-ss", f"{inicio:.2f}", "-t", f"{fim - inicio:.2f}", "-i", str(video.resolve()),
@@ -302,13 +310,23 @@ def arquivo_transcricao(video):
     return DADOS / f"fala_{chave}.json"
 
 
-def criar_clipe(video, t, palavras, cfg, total):
-    fim = max(1, t - cfg["margem_gatilho"])
-    inicio = max(0, fim - cfg["segundos_antes"])
-    chave = secrets.token_hex(6)
-    renderizar(video, inicio, fim, palavras, cfg, CLIPES / f"{chave}.mp4")
-    mudar("clipes", chave, video=video.name, gatilho=t, inicio=round(inicio, 1), fim=round(fim, 1), total=total,
-          situacao="revisar", legenda=cfg["hashtags"], versao=1, envios={}, criado=time.time())
+def formatos_de(escolha):
+    return {"ambos": ["vertical", "tela"], "tela": ["tela"]}.get(escolha, ["vertical"])
+
+
+def criar_clipe(video, t, palavras, cfg, total, trecho=None, formato=None, origem="voz"):
+    """Monta o clipe. Sem trecho, usa os segundos anteriores ao momento t."""
+    fim = trecho[1] if trecho else max(1, t - cfg["margem_gatilho"])
+    inicio = trecho[0] if trecho else max(0, fim - cfg["segundos_antes"])
+    prontos = []
+    for f in formatos_de(formato or cfg["formato"]):
+        chave = secrets.token_hex(6)
+        renderizar(video, inicio, fim, palavras, cfg, CLIPES / f"{chave}.mp4", f)
+        prontos.append(chave)
+    for chave, f in zip(prontos, formatos_de(formato or cfg["formato"])):
+        mudar("clipes", chave, video=video.name, gatilho=t, inicio=round(inicio, 1), fim=round(fim, 1), total=total,
+              situacao="revisar", legenda=cfg["hashtags"], versao=1, envios={}, criado=time.time(), formato=f,
+              origem=origem)
 
 
 def processar(nome):
@@ -322,7 +340,8 @@ def processar(nome):
         palavras = transcrever(video, total, cfg)
         gravar(cache, palavras)
     momentos = achar_gatilhos(palavras, cfg["gatilhos"], cfg["intervalo_minimo"])
-    feitos = [c["gatilho"] for c in estado()["clipes"].values() if c["video"] == nome]
+    feitos = [c["gatilho"] for c in estado()["clipes"].values()
+              if c["video"] == nome and c.get("origem", "voz") == "voz"]
     for n, t in enumerate(momentos):
         trabalho.update(texto=f"Montando o clipe {n + 1} de {len(momentos)}", progresso=n / len(momentos))
         if any(abs(t - f) < 1 for f in feitos):
@@ -338,8 +357,178 @@ def ajustar(chave, inicio, fim):
         raise RuntimeError("A gravação original não está mais na pasta, então não dá para refazer o corte.")
     trabalho.update(texto="Refazendo o corte", progresso=0.3)
     palavras = json.loads(arquivo_transcricao(video).read_text(encoding="utf-8"))
-    renderizar(video, inicio, fim, palavras, config(), CLIPES / f"{chave}.mp4")
+    renderizar(video, inicio, fim, palavras, config(), CLIPES / f"{chave}.mp4",
+               c.get("formato", "vertical"))
     mudar("clipes", chave, inicio=inicio, fim=fim, versao=c["versao"] + 1, situacao="revisar")
+
+
+# ---------------------------------------------------------------- busca de cenas
+
+COMUNS = set("a o e os as um uma de do da dos das em no na nos nas que eu ele ela voce a gente me meu minha se com por "
+             "para pra pro quando onde foi era ser ter tava estava estou to ai la mais muito isso esse essa aquela "
+             "aquele hora momento cena parte clipe falei disse fala falando".split())
+_buscador = None
+_trava_busca = threading.Lock()
+_vetores = {}
+
+
+def ler_fala(video):
+    arq = arquivo_transcricao(video)
+    if not arq.exists():
+        raise ValueError("Esta live ainda não foi ouvida. Clique em Gerar clipes nela, na aba Lives, e depois busque.")
+    with trava:
+        return json.loads(arq.read_text(encoding="utf-8"))
+
+
+def horarios(texto, total):
+    """Aceita 1:23:45, 12:30 (minutos ou horas, se couber) e 1h23m45s."""
+    t = texto.strip().lower()
+    if m := re.search(r"\b(\d{1,2}):(\d{2}):(\d{2})\b", t):
+        achados = [int(m[1]) * 3600 + int(m[2]) * 60 + int(m[3])]
+    elif m := re.search(r"\b(\d{1,3}):(\d{2})\b", t):
+        achados = [int(m[1]) * 60 + int(m[2]), int(m[1]) * 3600 + int(m[2]) * 60]
+    elif m := re.fullmatch(r"(?:(\d+)\s*h)?\s*(?:(\d+)\s*m(?:in)?)?\s*(?:(\d+)\s*s)?", t):
+        achados = [sum(int(v or 0) * k for v, k in zip(m.groups(), (3600, 60, 1)))] if any(m.groups()) else []
+    else:
+        achados = []
+    return [a for a in dict.fromkeys(achados) if a < total]
+
+
+def trechos_da_fala(palavras):
+    """Divide a fala em frases pelas pausas e junta cada frase com a seguinte, para dar contexto."""
+    frases = []
+    for a, b, t in palavras:
+        if frases and a - frases[-1][1] < 1.2 and b - frases[-1][0] < 10:
+            frases[-1][1] = b
+            frases[-1][2] += " " + t
+        else:
+            frases.append([a, b, t])
+    trechos = []
+    for i, (a, b, t) in enumerate(frases):
+        prox = frases[i + 1] if i + 1 < len(frases) else None
+        trechos.append((a, prox[1], f"{t} {prox[2]}") if prox and prox[0] - b < 8 else (a, b, t))
+    return trechos
+
+
+def vetores(textos):
+    global _buscador
+    import numpy as np
+    from fastembed import TextEmbedding
+    if not _buscador:
+        _buscador = TextEmbedding("sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+                                  cache_dir=str(DADOS / "modelo_busca"), cuda=False)
+    v = np.array(list(_buscador.embed(textos, batch_size=64)), dtype=np.float32)
+    return v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)
+
+
+def semelhanca_de_palavra(busca, dita):
+    if busca == dita:
+        return 1.0
+    if min(len(busca), len(dita)) >= 4:
+        if busca[:5] == dita[:5]:
+            return 0.85
+        nota = difflib.SequenceMatcher(None, busca, dita).ratio()
+        return nota if nota >= 0.8 else 0.0
+    return 0.0
+
+
+def buscar_cena(video, texto):
+    total = duracao(video)
+    if tempos := horarios(texto, total):
+        return {"momentos": [{"inicio": max(0, t - 25), "fim": min(total, t + 15), "trecho": "", "t": t}
+                             for t in tempos], "aviso": ""}
+    trechos = trechos_da_fala(ler_fala(video))
+    if not trechos:
+        return {"momentos": [], "aviso": ""}
+    termos = [p for p in normalizar(texto).split() if p not in COMUNS] or normalizar(texto).split()
+    if not termos:
+        raise ValueError("Escreva o que você lembra de ter falado na cena, ou o horário dela.")
+    ditas = [set(normalizar(t).split()) for _, _, t in trechos]
+    vocabulario = set().union(*ditas)
+    pontos = [0.0] * len(trechos)
+    for termo in termos:
+        parecidas = {v: n for v in vocabulario if (n := semelhanca_de_palavra(termo, v))}
+        for i, d in enumerate(ditas):
+            pontos[i] += max((parecidas[v] for v in d & parecidas.keys()), default=0) / len(termos)
+    sentido, aviso = [0.0] * len(trechos), ""
+    try:
+        with _trava_busca:
+            chave = (video.name, len(trechos), trechos[-1])
+            if chave not in _vetores:
+                _vetores.clear()
+                _vetores[chave] = vetores([t for _, _, t in trechos])
+            sentido = (_vetores[chave] @ vetores([texto])[0]).tolist()
+    except Exception as e:
+        traceback.print_exc()
+        aviso = f"A busca por sentido não abriu, então procurei só pelas palavras exatas ({str(e)[:120]})."
+    ordem = sorted(range(len(trechos)), key=lambda i: -(pontos[i] + sentido[i]))
+    momentos = []
+    for i in ordem:
+        a, b, t = trechos[i]
+        if len(momentos) == 8 or (pontos[i] < 0.5 and sentido[i] < 0.4):
+            break
+        if all(abs(a - m["t"]) > 20 for m in momentos):
+            momentos.append({"inicio": round(max(0, a - 20), 1), "fim": round(min(total, b + 10), 1), "trecho": t,
+                             "t": round(a, 1)})
+    return {"momentos": momentos, "aviso": aviso}
+
+
+def criar_da_pagina(video, inicio, fim, formato, palavras=None, origem="busca"):
+    """Monta na hora um clipe pedido na página."""
+    if not (inicio >= 0 and 3 <= fim - inicio <= 180):
+        raise ValueError("O clipe precisa ter entre 3 e 180 segundos.")
+    cfg, total = config(), duracao(video)
+    marca = object()
+    criando.add(marca)
+    try:
+        if palavras is None:
+            try:
+                palavras = ler_fala(video)
+            except ValueError:
+                palavras = ouvir(video, inicio, fim, cfg) if formato != "tela" and cfg["legendas"] else []
+        criar_clipe(video, round(inicio, 1), palavras, cfg, total, (inicio, min(fim, total)), formato, origem)
+    finally:
+        criando.discard(marca)
+
+
+def clipar_agora(formato):
+    video = listar_videos().get(aovivo["video"])
+    if not video:
+        raise ValueError("Nenhuma live em andamento agora.")
+    cfg = config()
+    fim = duracao(video) - 0.5
+    inicio = max(0, fim - cfg["segundos_antes"])
+    palavras = ouvir(video, inicio, fim, cfg) if formato != "tela" and cfg["legendas"] else []
+    criar_da_pagina(video, inicio, fim, formato, palavras, "botao")
+
+
+def previa(video, inicio, fim):
+    """Trecho leve, só para assistir antes de criar o clipe."""
+    tmp = DADOS / f"previa_{secrets.token_hex(4)}.mp4"
+    try:
+        rodar_ffmpeg(["-ss", f"{inicio:.2f}", "-t", f"{min(180, fim - inicio):.2f}", "-i", str(video),
+                      "-map", "0:v:0", "-map", "0:a:0?", "-vf", "scale=854:-2,fps=30,format=yuv420p",
+                      "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28", "-c:a", "aac", "-b:a", "96k",
+                      "-ac", "2", "-movflags", "+faststart", str(tmp)])
+        return tmp.read_bytes()
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+_duracoes = {}
+
+
+def duracao_guardada(p):
+    """Duração para a página. Não relê o arquivo a cada consulta."""
+    tam = p.stat().st_size
+    velha = _duracoes.get(p.name)
+    if not velha or (velha[0] != tam and time.time() - velha[2] > 10):
+        try:
+            velha = (tam, duracao(p), time.time())
+        except Exception:
+            velha = (tam, 0, time.time())
+        _duracoes[p.name] = velha
+    return velha[1]
 
 
 # ---------------------------------------------------------------- Kick e ao vivo
@@ -439,7 +628,7 @@ def acompanhar(video, terminou):
     nome = video.name
     fala = f"fala_{secrets.token_hex(8)}.json"
     mudar("videos", nome, situacao="aovivo", fala=fala)
-    aovivo.update(gravando=True, erro="", texto="Live encontrada. Preparando o reconhecimento de voz.")
+    aovivo.update(gravando=True, video=nome, erro="", texto="Live encontrada. Preparando o reconhecimento de voz.")
     palavras, feitos, pos = [], [], 0.0
     gravar(DADOS / fala, palavras)
     try:
@@ -472,7 +661,7 @@ def acompanhar(video, terminou):
                 time.sleep(1)
     finally:
         mudar("videos", nome, situacao="pronto", encontrados=len(feitos))
-        aovivo.update(gravando=False, texto="")
+        aovivo.update(gravando=False, video="", texto="")
 
 
 def gravacao_em_andamento():
@@ -613,10 +802,17 @@ def plataformas():
             "tiktok_configurado": bool(c["tiktok"]["client_key"] and c["tiktok"]["client_secret"])}
 
 
+def nome_do_arquivo(chave, c):
+    t = int(c["inicio"])
+    sufixo = "_tela" if c.get("formato") == "tela" else ""
+    nome = re.sub(r"[^\w-]+", "_", Path(c["video"]).stem)
+    return f"{nome}_{t // 3600}h{t // 60 % 60:02}m{t % 60:02}s{sufixo}_{chave[:4]}"
+
+
 def publicar(chave, destinos):
     c = estado()["clipes"][chave]
     arquivo = CLIPES / f"{chave}.mp4"
-    base = f"{Path(c['video']).stem}_{int(c['gatilho'])}s"
+    base = nome_do_arquivo(chave, c)
     shutil.copy2(arquivo, APROVADOS / f"{base}.mp4")
     (APROVADOS / f"{base}.txt").write_text(c["legenda"], encoding="utf-8")
     envios = dict(c["envios"])
@@ -680,7 +876,7 @@ def procurar_versao():
 
 
 def ocupado():
-    return aovivo["gravando"] or trabalho["texto"] or not fila.empty() or any(
+    return aovivo["gravando"] or criando or trabalho["texto"] or not fila.empty() or any(
         v["situacao"] in ("baixando", "fila") for v in estado()["videos"].values())
 
 
@@ -824,7 +1020,8 @@ class Pagina(BaseHTTPRequestHandler):
                 self.enviar((RAIZ / "pagina.html").read_bytes(), "text/html")
             elif u.path == "/api/estado":
                 e = estado()
-                videos = [{"nome": n, **e["videos"].get(n, {"situacao": "novo"})} for n in listar_videos()]
+                videos = [{"nome": n, "duracao": duracao_guardada(p), **e["videos"].get(n, {"situacao": "novo"})}
+                          for n, p in listar_videos().items()]
                 clipes = sorted(({"id": k, **c} for k, c in e["clipes"].items()),
                                 key=lambda c: -c["criado"])
                 self.enviar({"config": config(), "videos": videos, "clipes": clipes, "trabalho": trabalho, "aovivo": aovivo,
@@ -832,11 +1029,14 @@ class Pagina(BaseHTTPRequestHandler):
                              "plataformas": plataformas()})
             elif u.path == "/quadro":
                 video = listar_videos()[q["video"]]
-                t = duracao(video) * min(0.99, max(0, float(q.get("pos", 0.5))))
-                self.enviar(rodar_ffmpeg(["-ss", str(t), "-i", str(video), "-frames:v", "1", "-vf", "scale=1280:-2",
+                t = float(q["t"]) if "t" in q else duracao(video) * min(0.99, max(0, float(q.get("pos", 0.5))))
+                self.enviar(rodar_ffmpeg(["-ss", str(t), "-i", str(video), "-frames:v", "1", "-vf", f"scale={640 if 't' in q else 1280}:-2",
                                           "-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "4", "-"]), "image/jpeg")
             elif m := re.fullmatch(r"/clipe/([0-9a-f]{12})\.mp4", u.path):
-                self.enviar_video(CLIPES / f"{m[1]}.mp4")
+                nome = nome_do_arquivo(m[1], estado()["clipes"][m[1]]) if "baixar" in q else None
+                self.enviar_video(CLIPES / f"{m[1]}.mp4", nome)
+            elif u.path == "/previa":
+                self.enviar(previa(listar_videos()[q["video"]], float(q["inicio"]), float(q["fim"])), "video/mp4")
             elif m := re.fullmatch(r"/capa/([0-9a-f]{12})\.jpg", u.path):
                 self.enviar(rodar_ffmpeg(["-ss", "1", "-i", str(CLIPES / f"{m[1]}.mp4"), "-frames:v", "1",
                                           "-vf", "scale=540:-2", "-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "5",
@@ -866,7 +1066,7 @@ class Pagina(BaseHTTPRequestHandler):
             traceback.print_exc()
             self.enviar({"erro": str(e)}, codigo=500)
 
-    def enviar_video(self, arquivo):
+    def enviar_video(self, arquivo, baixar_como=None):
         tamanho = arquivo.stat().st_size
         m = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
         a = int(m[1]) if m else 0
@@ -877,6 +1077,9 @@ class Pagina(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "video/mp4")
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Content-Length", str(b - a + 1))
+        if baixar_como:
+            nome = urllib.parse.quote(baixar_como + ".mp4")
+            self.send_header("Content-Disposition", f"attachment; filename*=UTF-8''{nome}")
         if m:
             self.send_header("Content-Range", f"bytes {a}-{b}/{tamanho}")
         self.end_headers()
@@ -893,8 +1096,7 @@ class Pagina(BaseHTTPRequestHandler):
             return self.enviar({"erro": "Acesso negado"}, codigo=403)
         try:
             d = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
-            self.acao(self.path, d)
-            self.enviar({"ok": True})
+            self.enviar(self.acao(self.path, d) or {"ok": True})
         except Exception as e:
             self.enviar({"erro": str(e)}, codigo=400)
 
@@ -907,6 +1109,8 @@ class Pagina(BaseHTTPRequestHandler):
                 novo["canal"] = novo["canal"].strip().rstrip("/").rsplit("/", 1)[-1].lstrip("@").lower()
                 if not re.fullmatch(r"[a-z0-9_-]*", novo["canal"]):
                     raise ValueError("Escreva só o nome do canal, como aparece no endereço kick.com/nome.")
+            if novo.get("formato", "ambos") not in ("vertical", "tela", "ambos"):
+                raise ValueError("Formato desconhecido")
             if novo.get("webcam") and (len(novo["webcam"]) != 4 or min(novo["webcam"][2:]) < 0.02):
                 raise ValueError("Marque uma área maior para a webcam.")
             with trava:
@@ -936,7 +1140,23 @@ class Pagina(BaseHTTPRequestHandler):
             threading.Thread(target=baixar_gravacao, args=(f"https://kick.com/{m[1]}/videos/{m[2]}",),
                              daemon=True).start()
             return
+        if rota in ("/api/buscar", "/api/clipar"):
+            video = listar_videos().get(d["video"])
+            if not video:
+                raise ValueError("Essa gravação não está mais na pasta.")
+            if rota == "/api/buscar":
+                return buscar_cena(video, d["texto"])
+            return criar_da_pagina(video, float(d["inicio"]), float(d["fim"]), d["formato"])
+        if rota == "/api/clipar_agora":
+            return clipar_agora(d["formato"])
         chave = d["id"]
+        if rota == "/api/outro_formato":
+            c = estado()["clipes"][chave]
+            video = listar_videos().get(c["video"])
+            if not video:
+                raise ValueError("A gravação original não está mais na pasta.")
+            outro = "vertical" if c.get("formato") == "tela" else "tela"
+            return criar_da_pagina(video, c["inicio"], c["fim"], outro)
         with trava:
             c = estado()["clipes"][chave]
             if rota == "/api/recuperar":
@@ -955,7 +1175,8 @@ class Pagina(BaseHTTPRequestHandler):
                 fila.put(("ajustar", chave, (a, b)))
             elif rota == "/api/aprovar":
                 prontas = plataformas()
-                destinos = [x for x in d["destinos"] if x in ("instagram", "tiktok") and prontas[x]]
+                destinos = [x for x in d["destinos"] if x in ("instagram", "tiktok") and prontas[x]
+                            and c.get("formato") != "tela"]
                 mudar("clipes", chave, situacao="ocupado", legenda=d["legenda"])
                 fila.put(("publicar", chave, (destinos,)))
             elif rota == "/api/descartar":

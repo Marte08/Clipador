@@ -4,3 +4,4 @@ requests
 av
 numpy
 streamlink>=8.6
+fastembed>=0.7

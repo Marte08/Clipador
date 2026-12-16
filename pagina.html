@@ -48,6 +48,7 @@ progress{width:100%;height:6px;accent-color:var(--acao)}
 <h2>Clipes para revisar</h2>
 <p id="vazio" class="suave">Nenhum clipe esperando por você.</p>
 <div id="clipes"></div>
+<details id="lixo" style="margin-top:16px" hidden><summary id="lixotitulo" style="cursor:pointer"></summary><div id="descartados"></div></details>
 
 <h2>Gravações</h2>
 <p class="suave" id="semvideo" hidden>A pasta de gravações está vazia. Coloque um vídeo nela ou aponte, nos ajustes abaixo, para a pasta do OBS.</p>
@@ -79,6 +80,10 @@ progress{width:100%;height:6px;accent-color:var(--acao)}
 
 <h2>Contas</h2>
 <p id="contas"></p>
+
+<h2>Versão</h2>
+<p id="versao"></p>
+<button id="procurar">Procurar atualização</button>
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -142,6 +147,8 @@ async function atualizar(){
   sessao=E.sessao; const v=E.versao; atualizando=v.atualizando;
   $("nova").hidden=!v.nova; $("novaerro").textContent=v.erro;
   $("novatexto").textContent=v.atualizando?"Baixando e testando a versão nova.":`Nova versão disponível: ${v.novidade}`+(E.ocupado?". Dá para atualizar quando a live ou o clipe terminar.":"");
+  $("versao").textContent=[`Instalada: ${v.instalada||"cópia manual"}.`,v.conferida&&!v.falha?(v.nova?"Há uma versão nova.":`Você está com a mais recente (conferido às ${v.conferida}).`):"",v.falha?`Não consegui consultar o GitHub: ${v.falha}`:""].filter(Boolean).join(" ");
+  $("versao").className=v.falha?"erro":"suave";
   $("atualizar").disabled=v.atualizando||E.ocupado;
   const t=E.trabalho;
   $("trabalho").hidden=!t.texto&&!t.erro;
@@ -152,8 +159,13 @@ async function atualizar(){
   const nova=JSON.stringify([E.clipes,E.videos,E.plataformas]);
   if(nova!==assinatura){
     assinatura=nova;
-    $("clipes").replaceChildren(...E.clipes.map(cartao));
-    $("vazio").hidden=E.clipes.length>0;
+    const vivos=E.clipes.filter(c=>c.situacao!=="descartado"), fora=E.clipes.filter(c=>c.situacao==="descartado");
+    $("clipes").replaceChildren(...vivos.map(cartao));
+    $("vazio").hidden=vivos.length>0;
+    $("lixo").hidden=!fora.length; $("lixotitulo").textContent=`Descartados (${fora.length})`;
+    $("descartados").replaceChildren(...fora.map(c=>el("div",{className:"video"},
+      el("span",{textContent:`${c.video}, aos ${relogio(c.gatilho)}`}),
+      el("button",{textContent:"Recuperar",onclick:()=>enviar("/api/recuperar",{id:c.id})}))));
     $("videos").replaceChildren(...E.videos.map(linhaVideo));
     $("semvideo").hidden=E.videos.length>0;
     const p=E.plataformas, c=$("contas"); c.replaceChildren(
@@ -173,6 +185,7 @@ async function atualizar(){
     $("jogo").value=E.config.posicao_jogo;
   }
 }
+$("procurar").onclick=async e=>{const b=e.target;b.disabled=true;await enviar("/api/procurar_versao",{});b.disabled=false};
 $("atualizar").onclick=()=>enviar("/api/atualizar",{});
 let origem=null;
 const ponto=e=>{const b=$("quadro").getBoundingClientRect();return [Math.min(1,Math.max(0,(e.clientX-b.left)/b.width)),Math.min(1,Math.max(0,(e.clientY-b.top)/b.height))]};

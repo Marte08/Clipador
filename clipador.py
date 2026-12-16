@@ -66,15 +66,16 @@ trava = threading.RLock()
 fila = queue.Queue()
 trabalho = {"texto": "", "progresso": 0, "erro": ""}
 aovivo = {"gravando": False, "texto": "", "erro": ""}
-versao = {"nova": "", "novidade": "", "atualizando": False, "erro": ""}
+versao = {"instalada": "", "nova": "", "novidade": "", "conferida": "", "falha": "", "atualizando": False, "erro": ""}
 
 
 # ---------------------------------------------------------------- arquivos
 
 def ler(caminho, padrao):
-    if not caminho.exists():
-        return json.loads(json.dumps(padrao))
-    dados = json.loads(caminho.read_text(encoding="utf-8"))
+    with trava:      # no Windows, ler enquanto outra parte grava faz a gravação falhar
+        if not caminho.exists():
+            return json.loads(json.dumps(padrao))
+        dados = json.loads(caminho.read_text(encoding="utf-8"))
     return {**padrao, **dados}
 
 
@@ -650,14 +651,32 @@ def arquivos_do_pacote(pacote):
             yield Path(*partes), pacote.read(info)
 
 
-def procurar_versao():
+def ultima_versao():
     r = requests.get(f"https://api.github.com/repos/{REPOSITORIO}/commits/main", timeout=20)
-    if not r.ok:
-        return
-    d = r.json()
+    if r.ok:
+        d = r.json()
+        return d["sha"], d["commit"]["message"].splitlines()[0]
+    # a consulta acima tem limite por hora; esta, a mesma que o Git usa, serve de reserva
+    r = requests.get(f"https://github.com/{REPOSITORIO}.git/info/refs?service=git-upload-pack", timeout=20)
+    r.raise_for_status()
+    m = re.search(r"([0-9a-f]{40}) refs/heads/main", r.text)
+    if not m:
+        raise RuntimeError("o GitHub não informou a versão")
+    return m[1], "melhorias e correções"
+
+
+def procurar_versao():
     instalada = ler(DADOS / "versao.json", {"codigo": ""})["codigo"]
-    novo = d["sha"] != instalada
-    versao.update(nova=d["sha"] if novo else "", novidade=d["commit"]["message"].splitlines()[0] if novo else "")
+    versao["instalada"] = instalada[:7]
+    try:
+        sha, texto = ultima_versao()
+    except Exception as e:
+        print(f"Não consegui consultar a versão no GitHub: {e}")
+        versao["falha"] = str(e)[:200]
+        return
+    novo = sha != instalada
+    versao.update(nova=sha if novo else "", novidade=texto if novo else "", falha="",
+                  conferida=time.strftime("%H:%M"))
 
 
 def ocupado():
@@ -806,7 +825,7 @@ class Pagina(BaseHTTPRequestHandler):
             elif u.path == "/api/estado":
                 e = estado()
                 videos = [{"nome": n, **e["videos"].get(n, {"situacao": "novo"})} for n in listar_videos()]
-                clipes = sorted(({"id": k, **c} for k, c in e["clipes"].items() if c["situacao"] != "descartado"),
+                clipes = sorted(({"id": k, **c} for k, c in e["clipes"].items()),
                                 key=lambda c: -c["criado"])
                 self.enviar({"config": config(), "videos": videos, "clipes": clipes, "trabalho": trabalho, "aovivo": aovivo,
                              "versao": versao, "ocupado": bool(ocupado()), "sessao": SESSAO,
@@ -893,6 +912,8 @@ class Pagina(BaseHTTPRequestHandler):
             with trava:
                 gravar(RAIZ / "config.json", {**config(), **novo})
             return
+        if rota == "/api/procurar_versao":
+            return procurar_versao()
         if rota == "/api/atualizar":
             with trava:
                 if versao["atualizando"] or not versao["nova"]:
@@ -918,6 +939,10 @@ class Pagina(BaseHTTPRequestHandler):
         chave = d["id"]
         with trava:
             c = estado()["clipes"][chave]
+            if rota == "/api/recuperar":
+                if c["situacao"] == "descartado":
+                    mudar("clipes", chave, situacao="revisar")
+                return
             if c["situacao"] != "revisar":
                 raise ValueError("Este clipe já está sendo processado ou já foi aprovado.")
             if rota == "/api/ajustar":

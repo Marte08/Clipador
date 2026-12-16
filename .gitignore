@@ -1,0 +1,17 @@
+# dados pessoais e senhas: nunca vao para o GitHub
+credenciais.json
+config.json
+dados/
+
+# videos
+gravacoes/
+clipes/
+aprovados/
+*.ts
+*.mp4
+*.mkv
+
+# arquivos do Python
+.venv/
+__pycache__/
+*.tmp

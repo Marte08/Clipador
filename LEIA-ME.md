@@ -1,0 +1,86 @@
+# Clipador
+
+Você fala "clipa" na live. O programa corta os 40 segundos anteriores, monta o vídeo vertical (webcam em cima, jogo embaixo, com legenda) e mostra o clipe para você aprovar, ainda durante a live.
+
+## Instalar (Windows, uma vez)
+
+1. Instale o Python 3.12 pelo site python.org. Na primeira tela do instalador, marque **Add python.exe to PATH**.
+2. Extraia esta pasta para um lugar fixo, como `Documentos`.
+3. Abra `instalar.bat` e espere a mensagem "Pronto!". Ele baixa cerca de 1,3 GB para usar a placa NVIDIA.
+
+Já usava a versão anterior? Feche o programa, copie estes arquivos por cima dos antigos e abra o `instalar.bat` de novo. Seus clipes e contas continuam lá.
+
+Não é preciso instalar o ffmpeg: ele vem junto.
+
+## Usar
+
+Abra `iniciar.bat` antes da live e deixe a janela preta aberta. A página do Clipador abre no navegador.
+
+Na primeira vez, o programa baixa o modelo de voz (cerca de 1,6 GB). Faça isso antes da live, gerando clipes de uma gravação curta. A janela preta mostra se ele está usando a placa de vídeo.
+
+A posição da webcam já vem marcada no canto superior esquerdo, de forma aproximada. Com uma gravação na pasta, contorne a webcam com precisão na página e clique em **Salvar posição**.
+
+### Ao vivo, direto da Kick
+
+Não precisa de senha: basta o nome do canal, em Ajustes. O programa confere o canal a cada 45 segundos e começa a ouvir quando a live entra no ar.
+
+Se aparecer **"A Kick bloqueou o acesso automático"**, o site está exigindo uma verificação de navegador. O Clipador não tenta passar por ela. Use o caminho do OBS.
+
+### Ao vivo, pelo OBS
+
+1. No OBS, abra Configurações > Saída > Gravação e escolha o formato **MPEG-TS (.ts)**.
+2. Em Configurações > Geral, marque **Gravar automaticamente ao transmitir**.
+3. Nos Ajustes do Clipador, informe a pasta em que o OBS salva as gravações.
+
+O programa percebe o arquivo crescendo e cria os clipes na hora. Outros formatos, como MP4 e MKV, só são processados quando a gravação termina.
+
+### Lives antigas
+
+Cole o link do vídeo da Kick na página e clique em **Baixar e gerar clipes**. Se a Kick bloquear, baixe o vídeo pelo menu dele no site e coloque o arquivo na pasta das gravações.
+
+Gravações que já estavam na pasta só são processadas quando você clica em **Gerar clipes**.
+
+### Espaço em disco
+
+Cada live fica salva inteira na pasta das gravações: cerca de 3,5 GB por hora a 8.000 kbps. Apague as antigas quando terminar de revisar os clipes. Os clipes não são apagados junto, mas não dá mais para refazer o corte deles.
+
+## Atualizar
+
+Quando há uma versão nova no GitHub, a página mostra um aviso com o botão **Atualizar**. Ele testa a versão nova antes de trocar os arquivos e reabre o programa sozinho. Suas configurações, contas, gravações e clipes não são alterados. Durante uma live, o botão fica travado.
+
+A versão anterior fica guardada em `dados/versao_anterior`.
+
+## Se ele não ouvir o "clipa"
+
+- Fale a palavra separada, com uma pequena pausa antes.
+- No OBS, grave o microfone também em uma faixa de áudio só dele. Se for a faixa 2, coloque `"faixa_microfone": 1` no `config.json` (a contagem começa em 0). A faixa 1 deve continuar com o som completo, porque é ela que vai para o clipe.
+- Troque `"modelo": "auto"` por `"large-v3"` no `config.json`. É o mais preciso e o mais lento.
+- Use uma frase mais marcante, como "clipa isso", nos Ajustes.
+
+Depois de trocar o modelo ou a faixa, apague os arquivos `fala_*.json` da pasta `dados` para ele ouvir a gravação de novo.
+
+Se o jogo perder desempenho, use `"gpu": false` no `config.json` para o reconhecimento rodar no processador.
+
+## Conectar as contas (opcional)
+
+Sem conectar nada, os clipes aprovados ficam na pasta `aprovados`, com o texto em um `.txt`, prontos para postar.
+
+Os dados das contas ficam no arquivo `credenciais.json`, no seu PC. **Não envie esse arquivo, nem a pasta `dados`, para ninguém.** Feche e abra o Clipador depois de editar.
+
+### Instagram: publica direto como Reel
+
+1. A sua conta precisa ser profissional (Criador de conteúdo ou Empresa) e estar ligada a uma Página do Facebook.
+2. Em developers.facebook.com, crie um aplicativo com a API do Instagram usando **login do Facebook**.
+3. Gere um token com as permissões `instagram_basic`, `instagram_content_publish`, `pages_show_list` e `pages_read_engagement`, e troque-o por um de longa duração. Ele vence, e aí é preciso gerar outro.
+4. Preencha `id_da_conta` (o ID da conta profissional do Instagram, não o @) e `token`.
+
+### TikTok: envia como rascunho
+
+1. Em developers.tiktok.com, crie um aplicativo do tipo Desktop e adicione Login Kit e Content Posting API.
+2. Peça o escopo `video.upload`.
+3. Cadastre este endereço de retorno: `http://127.0.0.1:8765/tiktok/callback`
+4. Preencha `client_key` e `client_secret`, reabra o Clipador e clique em **Conectar TikTok**.
+
+O vídeo chega como notificação no aplicativo do TikTok. Você toca nela, coloca o texto e publica. O texto escrito no Clipador não vai junto no rascunho: copie do `.txt` na pasta `aprovados`.
+
+O TikTok pode exigir a aprovação do seu aplicativo antes de liberar o envio.

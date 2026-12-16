@@ -1,0 +1,6 @@
+faster-whisper>=1.2
+imageio-ffmpeg
+requests
+av
+numpy
+streamlink>=8.6

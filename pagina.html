@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clipador</title>
+<style>
+:root{--fundo:#191622;--painel:#242031;--linha:#3b3550;--texto:#f3f0fa;--suave:#b3abc8;--acao:#ffb14d;--erro:#ff8f8f;--ok:#8fe0b0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fundo);color:var(--texto);font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:28px 20px 80px}
+h1{font-size:26px;margin:0}h2{font-size:19px;margin:40px 0 12px}
+p{margin:0 0 12px}.suave{color:var(--suave)}.erro{color:var(--erro)}.ok{color:var(--ok)}
+button,.botao{font:inherit;font-weight:600;padding:8px 16px;border-radius:8px;border:1px solid var(--linha);background:transparent;color:var(--texto);cursor:pointer;text-decoration:none;display:inline-block}
+button.forte{background:var(--acao);border-color:var(--acao);color:#241500}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--acao);outline-offset:2px}
+input,textarea{font:inherit;color:var(--texto);background:var(--fundo);border:1px solid var(--linha);border-radius:8px;padding:8px 10px;width:100%}
+input[type=checkbox]{width:18px;height:18px;vertical-align:-3px;accent-color:var(--acao)}
+input[type=range]{padding:0;accent-color:var(--acao)}
+label{display:block;font-size:14px;color:var(--suave)}
+.linha{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.video{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--linha)}
+.video span:first-child{overflow-wrap:anywhere}
+#clipes{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:20px}
+.clipe{background:var(--painel);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.clipe video{width:100%;aspect-ratio:9/16;background:#000;border-radius:8px}
+.clipe p{margin:0;font-size:14px}
+.dois{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end}
+#trabalho{position:sticky;top:0;background:var(--painel);padding:10px 20px;border-bottom:1px solid var(--linha);z-index:2}
+progress{width:100%;height:6px;accent-color:var(--acao)}
+#quadro{position:relative;touch-action:none;cursor:crosshair;max-width:860px;user-select:none}
+#quadro img{width:100%;display:block;border-radius:8px}
+#area{position:absolute;border:3px solid var(--acao);background:#ffb14d33;pointer-events:none}
+.campos{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin:14px 0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div id="trabalho" role="status" hidden><span id="ttexto"></span><progress id="tbarra" max="1"></progress></div>
+<main>
+<div id="nova" class="clipe" style="margin-bottom:24px" hidden><p id="novatexto"></p><p id="novaerro" class="erro"></p><div><button class="forte" id="atualizar">Atualizar</button></div></div>
+<h1>Clipador</h1>
+<p class="suave">Fale <b id="palavra"></b> na live. O clipe aparece aqui para você aprovar.</p>
+<p id="live" role="status"></p>
+<p id="aviso" class="erro" role="alert"></p>
+
+<h2>Clipes para revisar</h2>
+<p id="vazio" class="suave">Nenhum clipe esperando por você.</p>
+<div id="clipes"></div>
+
+<h2>Gravações</h2>
+<p class="suave" id="semvideo" hidden>A pasta de gravações está vazia. Coloque um vídeo nela ou aponte, nos ajustes abaixo, para a pasta do OBS.</p>
+<div id="videos"></div>
+<div class="linha" style="margin-top:14px"><label style="flex:1 1 320px">Link de um vídeo da Kick<input id="link" placeholder="https://kick.com/seucanal/videos/..."></label><button id="baixar" style="align-self:end">Baixar e gerar clipes</button></div>
+
+<h2>Posição da webcam</h2>
+<p class="suave" id="camdica"></p>
+<div id="cam" hidden>
+  <div id="quadro"><img id="img" alt="Quadro da sua gravação" draggable="false"><div id="area" hidden></div></div>
+  <div class="campos">
+    <label>Trocar o quadro mostrado<input type="range" id="pos" min="0" max="0.98" step="0.02" value="0.5"></label>
+    <label>Parte do jogo que aparece (esquerda a direita)<input type="range" id="jogo" min="0" max="1" step="0.05"></label>
+  </div>
+  <button class="forte" id="salvarcam">Salvar posição</button>
+</div>
+
+<h2>Ajustes</h2>
+<div class="campos">
+  <label>Seu canal na Kick<input id="canal"></label>
+  <label>Pasta das gravações<input id="pasta_videos"></label>
+  <label>Palavras que criam um clipe, separadas por vírgula<input id="gatilhos"></label>
+  <label>Segundos antes da palavra<input id="segundos_antes" type="number" min="5" max="175"></label>
+  <label>Hashtags padrão<input id="hashtags"></label>
+</div>
+<p><label><input type="checkbox" id="automatico"> Processar sozinho cada gravação nova</label></p>
+<p><label><input type="checkbox" id="legendas"> Colocar legendas</label></p>
+<button id="salvar">Salvar ajustes</button>
+
+<h2>Contas</h2>
+<p id="contas"></p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let sessao="", atualizando=false, E=null, assinatura="", rascunhos={}, area=null, iniciou=false;
+
+async function enviar(rota,dados){
+  $("aviso").textContent="";
+  try{
+    const r=await fetch(rota,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(dados)});
+    const d=await r.json(); if(!r.ok) throw Error(d.erro);
+    await atualizar(); return true;
+  }catch(e){$("aviso").textContent=e.message;$("aviso").scrollIntoView({block:"center"});return false}
+}
+function el(tag,props={},...filhos){const n=Object.assign(document.createElement(tag),props);n.append(...filhos);return n}
+const relogio=s=>{s=Math.floor(s);return [s/3600|0,(s/60|0)%60,s%60].map(x=>String(x).padStart(2,"0")).join(":")};
+
+function cartao(c){
+  const r=rascunhos[c.id]??={legenda:c.legenda,inicio:c.inicio,fim:c.fim};
+  const ocupado=c.situacao==="ocupado", feito=c.situacao==="aprovado";
+  const caixa=el("article",{className:"clipe"},
+    el("video",{src:`/clipe/${c.id}.mp4?v=${c.versao}`,controls:true,preload:"none",poster:`/capa/${c.id}.jpg?v=${c.versao}`}),
+    el("p",{className:"suave",textContent:`${c.video}, aos ${relogio(c.gatilho)}`}));
+  for(const [,v] of Object.entries(c.envios)) caixa.append(el("p",{className:v.ok?"ok":"erro",textContent:v.msg}));
+  if(feito){caixa.append(el("p",{className:"ok",textContent:"Salvo na pasta aprovados"}));return caixa}
+  if(ocupado){caixa.append(el("p",{className:"suave",textContent:"Trabalhando neste clipe"}));return caixa}
+  const leg=el("textarea",{rows:3,value:r.legenda,oninput:e=>r.legenda=e.target.value});
+  const num=k=>el("input",{type:"number",step:.5,min:0,value:r[k],oninput:e=>r[k]=e.target.value});
+  const destinos=["instagram","tiktok"].filter(p=>E.plataformas[p]).map(p=>{
+    const cx=el("input",{type:"checkbox",checked:!c.envios[p]?.ok,disabled:!!c.envios[p]?.ok,value:p});
+    return el("label",{},cx,p==="tiktok"?" TikTok (rascunho)":" Instagram");
+  });
+  caixa.append(
+    el("label",{},"Texto da postagem",leg),
+    el("div",{className:"dois"},el("label",{},"Começa (s)",num("inicio")),el("label",{},"Termina (s)",num("fim")),
+      el("button",{textContent:"Recortar",onclick:async()=>{if(await enviar("/api/ajustar",{id:c.id,...r}))delete rascunhos[c.id]}})),
+    el("div",{className:"linha"},...destinos),
+    el("div",{className:"linha"},
+      el("button",{className:"forte",textContent:destinos.length?"Aprovar e enviar":"Aprovar",onclick:()=>{
+        const d=[...caixa.querySelectorAll("input[type=checkbox]:checked")].map(x=>x.value);
+        enviar("/api/aprovar",{id:c.id,legenda:r.legenda,destinos:d})}}),
+      el("button",{textContent:"Descartar",onclick:()=>enviar("/api/descartar",{id:c.id})})));
+  return caixa;
+}
+const NOMES={novo:"Nova",antigo:"",fila:"Na fila",erro:"Deu erro",aovivo:"Ao vivo agora"};
+function linhaVideo(v){
+  const t=v.situacao==="pronto"?(v.encontrados?`${v.encontrados} clipe(s) encontrados`:"Palavra não encontrada"):v.situacao==="baixando"?`Baixando, ${v.mb} MB`:NOMES[v.situacao];
+  return el("div",{className:"video"},el("span",{textContent:v.nome}),
+    el("span",{className:"linha"},el("span",{className:"suave",textContent:t}),
+    el("button",{textContent:v.situacao==="pronto"?"Procurar de novo":"Gerar clipes",disabled:["fila","aovivo","baixando"].includes(v.situacao),
+      onclick:()=>enviar("/api/processar",{video:v.nome})})));
+}
+function mostrarArea(){
+  $("area").hidden=!area; if(!area)return;
+  const [x,y,w,h]=area; Object.assign($("area").style,{left:x*100+"%",top:y*100+"%",width:w*100+"%",height:h*100+"%"});
+}
+function carregarQuadro(){if(E.videos[0])$("img").src=`/quadro?video=${encodeURIComponent(E.videos[0].nome)}&pos=${$("pos").value}`}
+
+async function atualizar(){
+  try{E=await (await fetch("/api/estado")).json()}catch{$("aviso").textContent=atualizando?"Reiniciando com a versão nova.":"O Clipador foi fechado. Abra o iniciar.bat de novo.";return}
+  if(sessao&&sessao!==E.sessao){location.reload();return}
+  sessao=E.sessao; const v=E.versao; atualizando=v.atualizando;
+  $("nova").hidden=!v.nova; $("novaerro").textContent=v.erro;
+  $("novatexto").textContent=v.atualizando?"Baixando e testando a versão nova.":`Nova versão disponível: ${v.novidade}`+(E.ocupado?". Dá para atualizar quando a live ou o clipe terminar.":"");
+  $("atualizar").disabled=v.atualizando||E.ocupado;
+  const t=E.trabalho;
+  $("trabalho").hidden=!t.texto&&!t.erro;
+  $("ttexto").textContent=t.texto||t.erro; $("ttexto").className=t.texto?"":"erro";
+  $("tbarra").hidden=!t.texto; $("tbarra").value=t.progresso;
+  const l=E.aovivo; $("live").textContent=[l.texto,l.erro].filter(Boolean).join(" "); $("live").className=l.erro?"erro":l.gravando?"ok":"suave";
+  $("palavra").textContent=`“${E.config.gatilhos[0]??""}”`;
+  const nova=JSON.stringify([E.clipes,E.videos,E.plataformas]);
+  if(nova!==assinatura){
+    assinatura=nova;
+    $("clipes").replaceChildren(...E.clipes.map(cartao));
+    $("vazio").hidden=E.clipes.length>0;
+    $("videos").replaceChildren(...E.videos.map(linhaVideo));
+    $("semvideo").hidden=E.videos.length>0;
+    const p=E.plataformas, c=$("contas"); c.replaceChildren(
+      el("span",{textContent:`Instagram: ${p.instagram?"configurado":"não configurado"}. TikTok: ${p.tiktok?"conectado":"não conectado"}. `}));
+    if(p.tiktok_configurado&&!p.tiktok)c.append(el("a",{className:"botao",href:"/tiktok/login",textContent:"Conectar TikTok"}));
+    if(!p.instagram||!p.tiktok_configurado)c.append(el("span",{className:"suave",textContent:"Sem conta, os clipes aprovados ficam na pasta aprovados. O LEIA-ME explica como conectar."}));
+  }
+  const tem=E.videos.length>0;
+  $("camdica").textContent=!tem?"Assim que houver uma gravação, você marca aqui onde fica a webcam.":
+    "A marcação inicial é aproximada. Arraste sobre a imagem para contornar só a sua webcam e salve.";
+  if(tem&&$("cam").hidden){$("cam").hidden=false;area=E.config.webcam;mostrarArea();carregarQuadro()}
+  if(!iniciou){
+    iniciou=true;
+    for(const k of ["canal","pasta_videos","segundos_antes","hashtags"])$(k).value=E.config[k];
+    $("gatilhos").value=E.config.gatilhos.join(", ");
+    for(const k of ["automatico","legendas"])$(k).checked=E.config[k];
+    $("jogo").value=E.config.posicao_jogo;
+  }
+}
+$("atualizar").onclick=()=>enviar("/api/atualizar",{});
+let origem=null;
+const ponto=e=>{const b=$("quadro").getBoundingClientRect();return [Math.min(1,Math.max(0,(e.clientX-b.left)/b.width)),Math.min(1,Math.max(0,(e.clientY-b.top)/b.height))]};
+$("quadro").onpointerdown=e=>{origem=ponto(e);$("quadro").setPointerCapture(e.pointerId)};
+$("quadro").onpointermove=e=>{if(!origem)return;const p=ponto(e);
+  area=[Math.min(p[0],origem[0]),Math.min(p[1],origem[1]),Math.abs(p[0]-origem[0]),Math.abs(p[1]-origem[1])];mostrarArea()};
+$("quadro").onpointerup=()=>origem=null;
+$("pos").onchange=carregarQuadro;
+async function avisar(b,ok){if(!ok)return;const t=b.textContent;b.textContent="Salvo";setTimeout(()=>b.textContent=t,1500)}
+$("salvarcam").onclick=async e=>{const b=e.target;
+  if(!area){$("aviso").textContent="Arraste sobre a imagem para marcar a webcam.";return}
+  avisar(b,await enviar("/api/config",{webcam:area,posicao_jogo:+$("jogo").value}))};
+$("salvar").onclick=async e=>{const b=e.target;avisar(b,await enviar("/api/config",{
+  canal:$("canal").value,pasta_videos:$("pasta_videos").value.trim().replace(/^"|"$/g,""),
+  gatilhos:$("gatilhos").value.split(",").map(x=>x.trim()).filter(Boolean),
+  segundos_antes:Math.min(175,Math.max(5,+$("segundos_antes").value||40)),
+  hashtags:$("hashtags").value,automatico:$("automatico").checked,legendas:$("legendas").checked}))};
+$("baixar").onclick=async()=>{if(await enviar("/api/baixar",{link:$("link").value}))$("link").value=""};
+atualizar();setInterval(atualizar,2000);
+</script>
+</body>
+</html>

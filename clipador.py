@@ -4,6 +4,7 @@ Uso:  python clipador.py      (abre http://127.0.0.1:8765 no navegador)
 """
 import difflib
 import hashlib
+import importlib
 import json
 import os
 import queue
@@ -168,8 +169,10 @@ def carregar_modelo(cfg):
     return _modelo
 
 
-def ouvir(video, inicio, fim, cfg, folga=4):
-    """Palavras ditas entre inicio e fim. A folga evita cortar uma palavra na emenda."""
+def ouvir(video, inicio, fim, cfg, folga=4, dica=False):
+    """Palavras ditas entre inicio e fim. A folga evita cortar uma palavra na emenda.
+    A dica diz ao reconhecimento quais são as palavras-gatilho. Ela só serve para conferir um trecho curto:
+    usada na live toda, faz o modelo "ouvir" a palavra no barulho do jogo."""
     import numpy as np
     base = max(0, inicio - folga)
     bruto = rodar_ffmpeg(["-ss", f"{base:.2f}", "-t", f"{fim + folga - base:.2f}", "-i", str(video),
@@ -181,12 +184,12 @@ def ouvir(video, inicio, fim, cfg, folga=4):
     with _trava_modelo:
         segmentos, _ = carregar_modelo(cfg).transcribe(
             audio, language=cfg["idioma"], word_timestamps=True, vad_filter=True,
-            condition_on_previous_text=False, hotwords=" ".join(cfg["gatilhos"]))
+            condition_on_previous_text=False, hotwords=" ".join(cfg["gatilhos"]) if dica else None)
         for s in segmentos:
             for p in s.words or []:
                 a, b = base + float(p.start), base + float(p.end)
                 if inicio <= (a + b) / 2 < fim:
-                    palavras.append([round(a, 2), round(b, 2), p.word.strip()])
+                    palavras.append([round(a, 2), round(b, 2), p.word.strip(), round(float(p.probability), 2)])
     return palavras
 
 
@@ -201,17 +204,52 @@ def transcrever(video, total, cfg):
     return palavras
 
 
-def achar_gatilhos(palavras, gatilhos, intervalo):
-    """Momentos (em segundos) em que uma das frases-gatilho foi dita."""
-    fala = [(a, normalizar(t)) for a, _, t in palavras]
-    fala = [(a, t) for a, t in fala if t]
+CERTEZA = 0.5
+FALAS_COMUNS = {"clipe", "clipes", "clips", "clip", "clique", "clica", "clima", "tipa"}
+
+
+def achar_gatilhos(palavras, gatilhos, parecidos=False):
+    """[(momento, frase dita, certeza)]. Com parecidos, aceita o que só soa como o gatilho."""
+    fala = [(p[0], normalizar(p[2]), p[3] if len(p) > 3 else 0.0) for p in palavras]
+    fala = [x for x in fala if x[1]]
     frases = [normalizar(g).split() for g in gatilhos if normalizar(g)]
+
+    def igual(dita, alvo):
+        if dita == alvo:
+            return 1.0
+        if parecidos and dita not in FALAS_COMUNS and difflib.SequenceMatcher(None, dita, alvo).ratio() >= 0.75:
+            return 0.0      # serve de candidato, mas precisa ser conferido
+        return None
     achados = []
-    for i, (a, _) in enumerate(fala):
-        if any([t for _, t in fala[i:i + len(f)]] == f for f in frases):
-            if not achados or a - achados[-1] >= intervalo:
-                achados.append(a)
+    for i in range(len(fala)):
+        melhor = None
+        for f in frases:
+            trecho = fala[i:i + len(f)]
+            notas = [igual(x[1], alvo) for x, alvo in zip(trecho, f)]
+            if len(trecho) == len(f) and None not in notas:
+                certeza = min(n * x[2] for n, x in zip(notas, trecho))
+                if not melhor or certeza > melhor[2]:
+                    melhor = (fala[i][0], " ".join(x[1] for x in trecho), certeza)
+        if melhor:
+            achados.append(melhor)
     return achados
+
+
+def momentos_falados(video, palavras, cfg, conferidos):
+    """Momentos em que você realmente disse a palavra. Na dúvida, ouve de novo só aquele pedacinho."""
+    aceitos = []
+    for t, dito, certeza in achar_gatilhos(palavras, cfg["gatilhos"], parecidos=True):
+        if t not in conferidos:
+            ok = certeza >= CERTEZA
+            if not ok:
+                perto = ouvir(video, max(0, t - 2), t + 2.5, cfg, folga=1, dica=True)
+                ok = any(c >= CERTEZA for _, _, c in achar_gatilhos(perto, cfg["gatilhos"]))
+            conferidos[t] = ok
+            print(f"Palavra em {int(t) // 3600}:{int(t) // 60 % 60:02}:{int(t) % 60:02}: \"{dito}\" "
+                  f"({certeza:.0%}) {'aceita' if ok else 'ignorada'}", flush=True)
+        if conferidos[t] and (not aceitos or t - aceitos[-1] >= cfg["intervalo_minimo"]):
+            aceitos.append(t)
+    return aceitos
 
 
 # ---------------------------------------------------------------- vídeo
@@ -224,7 +262,7 @@ def tempo_ass(s):
 def criar_legenda(palavras, inicio, fim, destino):
     """Legenda de até 3 palavras, com a palavra falada em destaque."""
     fala = [(max(a, inicio) - inicio, min(b, fim) - inicio, re.sub(r"[{}\\]", "", t))
-            for a, b, t in palavras if b > inicio and a < fim]
+            for a, b, t, *_ in palavras if b > inicio and a < fim]
     grupos = []
     for p in fala:
         g = grupos[-1] if grupos else None
@@ -318,6 +356,8 @@ def criar_clipe(video, t, palavras, cfg, total, trecho=None, formato=None, orige
     """Monta o clipe. Sem trecho, usa os segundos anteriores ao momento t."""
     fim = trecho[1] if trecho else max(1, t - cfg["margem_gatilho"])
     inicio = trecho[0] if trecho else max(0, fim - cfg["segundos_antes"])
+    perto = [p[2] for p in palavras if t - 3 <= p[0] <= t + 2]
+    ouvido = " ".join(perto)[:160] if origem == "voz" else ""
     prontos = []
     for f in formatos_de(formato or cfg["formato"]):
         chave = secrets.token_hex(6)
@@ -326,7 +366,7 @@ def criar_clipe(video, t, palavras, cfg, total, trecho=None, formato=None, orige
     for chave, f in zip(prontos, formatos_de(formato or cfg["formato"])):
         mudar("clipes", chave, video=video.name, gatilho=t, inicio=round(inicio, 1), fim=round(fim, 1), total=total,
               situacao="revisar", legenda=cfg["hashtags"], versao=1, envios={}, criado=time.time(), formato=f,
-              origem=origem)
+              origem=origem, ouvido=ouvido)
 
 
 def processar(nome):
@@ -334,12 +374,11 @@ def processar(nome):
     video = listar_videos()[nome]
     total = duracao(video)
     cache = arquivo_transcricao(video)
-    if cache.exists():
-        palavras = json.loads(cache.read_text(encoding="utf-8"))
-    else:
+    palavras = json.loads(cache.read_text(encoding="utf-8")) if cache.exists() else None
+    if palavras is None or any(len(p) < 4 for p in palavras):      # o formato antigo ouvia "clipa" no barulho
         palavras = transcrever(video, total, cfg)
         gravar(cache, palavras)
-    momentos = achar_gatilhos(palavras, cfg["gatilhos"], cfg["intervalo_minimo"])
+    momentos = momentos_falados(video, palavras, cfg, {})
     feitos = [c["gatilho"] for c in estado()["clipes"].values()
               if c["video"] == nome and c.get("origem", "voz") == "voz"]
     for n, t in enumerate(momentos):
@@ -397,7 +436,7 @@ def horarios(texto, total):
 def trechos_da_fala(palavras):
     """Divide a fala em frases pelas pausas e junta cada frase com a seguinte, para dar contexto."""
     frases = []
-    for a, b, t in palavras:
+    for a, b, t, *_ in palavras:
         if frases and a - frases[-1][1] < 1.2 and b - frases[-1][0] < 10:
             frases[-1][1] = b
             frases[-1][2] += " " + t
@@ -413,7 +452,15 @@ def trechos_da_fala(palavras):
 def vetores(textos):
     global _buscador
     import numpy as np
-    from fastembed import TextEmbedding
+    try:
+        from fastembed import TextEmbedding
+    except ImportError:
+        r = subprocess.run([sys.executable, "-m", "pip", "install", "fastembed>=0.7"], capture_output=True,
+                           timeout=600, creationflags=BAIXA_PRIORIDADE)
+        if r.returncode:
+            raise RuntimeError(r.stderr.decode("utf-8", "replace").strip()[-200:])
+        importlib.invalidate_caches()
+        from fastembed import TextEmbedding
     if not _buscador:
         _buscador = TextEmbedding("sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
                                   cache_dir=str(DADOS / "modelo_busca"), cuda=False)
@@ -629,7 +676,7 @@ def acompanhar(video, terminou):
     fala = f"fala_{secrets.token_hex(8)}.json"
     mudar("videos", nome, situacao="aovivo", fala=fala)
     aovivo.update(gravando=True, video=nome, erro="", texto="Live encontrada. Preparando o reconhecimento de voz.")
-    palavras, feitos, pos = [], [], 0.0
+    palavras, feitos, conferidos, pos = [], [], {}, 0.0
     gravar(DADOS / fala, palavras)
     try:
         while True:
@@ -645,7 +692,7 @@ def acompanhar(video, terminou):
                 palavras += ouvir(video, pos, ate, cfg)
                 pos = ate
                 gravar(DADOS / fala, palavras)
-                for t in achar_gatilhos(palavras, cfg["gatilhos"], cfg["intervalo_minimo"]):
+                for t in momentos_falados(video, palavras, cfg, conferidos):
                     if all(abs(t - f) >= 1 for f in feitos):
                         feitos.append(t)
                         aovivo["texto"] = "Ouvi! Montando o clipe."
@@ -898,7 +945,9 @@ def atualizar():
         req = Path("requirements.txt")
         if req in novos and (not (RAIZ / req).exists() or
                              novos[req].split() != (RAIZ / req).read_bytes().split()):
-            subprocess.run([sys.executable, "-m", "pip", "install", "-r", str(teste / req)], check=True)
+            i = subprocess.run([sys.executable, "-m", "pip", "install", "-r", str(teste / req)], capture_output=True)
+            if i.returncode:
+                raise RuntimeError("Um componente não foi instalado: " + i.stderr.decode("utf-8", "replace")[-300:])
         t = subprocess.run([sys.executable, str(teste / "clipador.py"), "--verificar"], capture_output=True,
                            timeout=120)
         if t.returncode:

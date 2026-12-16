@@ -200,6 +200,7 @@ function cartao(c){
     el("p",{className:"peq suave",textContent:`${nomeLive(c.video)}, aos ${relogio(c.inicio)}. ${Math.round(c.fim-c.inicio)} segundos`})));
   const caixa=el("article",{className:"clipe "+(tela?"tela":"vertical")},
     el("video",{src:`/clipe/${c.id}.mp4?v=${c.versao}`,controls:true,preload:"none",poster:`/capa/${c.id}.jpg?v=${c.versao}`}),corpo);
+  if(c.ouvido)corpo.append(el("p",{className:"peq suave",textContent:`Ouvi: “${c.ouvido}”`}));
   for(const v of Object.values(c.envios))corpo.append(el("p",{className:"peq "+(v.ok?"ok":"erro"),textContent:v.msg}));
   if(c.situacao==="ocupado"){corpo.append(el("p",{className:"suave",textContent:"Trabalhando neste clipe"}));return caixa}
   const baixar=el("a",{className:"botao"+(tela?" forte":""),href:`/clipe/${c.id}.mp4?baixar=1`,textContent:"Baixar"});baixar.setAttribute("download","");

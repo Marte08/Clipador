@@ -1434,7 +1434,7 @@ def main():
     threading.Thread(target=vigiar_pasta, daemon=True).start()
     threading.Thread(target=vigiar_live, daemon=True).start()
     threading.Thread(target=vigiar_versao, daemon=True).start()
-    print(f"Clipador aberto em http://127.0.0.1:{PORTA}  (feche esta janela para encerrar)")
+    print(f"Clipador Marte08 aberto em http://127.0.0.1:{PORTA}  (feche esta janela para encerrar)")
     if not os.environ.get("CLIPADOR_REINICIO"):
         webbrowser.open(f"http://127.0.0.1:{PORTA}")
     try:

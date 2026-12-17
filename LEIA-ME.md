@@ -1,4 +1,4 @@
-# Clipador
+# Clipador Marte08
 
 Você fala "clipa" na live. O programa corta os 40 segundos anteriores, monta o vídeo vertical (webcam em cima, jogo embaixo, com legenda) e mostra o clipe para você aprovar, ainda durante a live.
 

@@ -48,6 +48,7 @@ nav .conta{margin-left:auto;background:var(--acao);color:#fff;border-radius:20px
 #live::before{content:"";width:8px;height:8px;margin-top:5px;border-radius:50%;background:#94797b;flex:none}
 #live.ok{color:var(--texto)}#live.ok::before{background:#ff5a4e}#live.erro::before{background:var(--erro)}
 #agora{display:grid;gap:8px}
+#nova{display:grid;gap:8px;margin:20px 0 16px;padding:14px;background:var(--alto);border:1px solid #6b434d;border-radius:12px;min-height:0;overflow:auto}#nova h3{font-size:16px}#nova p{font-size:13px;line-height:1.4;color:var(--suave)}#nova p.erro{color:var(--erro)}#nova p:empty{display:none}
 main{padding:34px 40px 90px;max-width:1400px;width:100%;min-width:0;margin-inline:auto}
 .faixa{background:var(--alto);border:1px solid var(--linha);border-radius:10px;padding:12px 16px;margin-bottom:22px;display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .faixa.ruim{border-color:#8c4640}
@@ -148,7 +149,7 @@ dialog h2{font-size:23px}
 code{background:var(--campo);padding:2px 6px;border-radius:4px;overflow-wrap:anywhere}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 @media(max-width:860px){body{grid-template-columns:minmax(0,1fr);align-content:start}
-  aside{position:static;height:auto;border-right:0;border-bottom:1px solid var(--linha);padding:14px}aside::after{display:none}.marca{padding-bottom:12px}
+  #nova{margin:12px 0 0}aside{position:static;height:auto;border-right:0;border-bottom:1px solid var(--linha);padding:14px}aside::after{display:none}.marca{padding-bottom:12px}
   nav{display:flex;overflow-x:auto}nav button{white-space:nowrap}.pe{padding:12px 4px 0;margin:0}main{padding:22px 16px 70px}
   .busca,.achado-linha,.telas,.live .linha2,.postar{grid-template-columns:minmax(0,1fr)}.telas>div:first-child{max-width:170px}.postar video{position:static;max-height:40vh}
   #clipes{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}#clipes.deitados{grid-template-columns:minmax(0,1fr)}.acoes{flex-wrap:wrap}.acoes>:first-child{flex-basis:100%}}
@@ -164,6 +165,7 @@ code{background:var(--campo);padding:2px 6px;border-radius:4px;overflow-wrap:any
     <button role="tab" data-aba="layout"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="2.5"/><path d="M6 9h12M9.5 13.5h5M9.5 16.5h5"/></svg>Layout</button>
     <button role="tab" data-aba="ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>Ajustes</button>
   </nav>
+  <div id="nova" hidden><h3>Versão nova</h3><p id="novatexto"></p><p id="novaerro" class="erro"></p><button class="forte" id="atualizar">Atualizar</button></div>
   <div class="pe">
     <div id="agora" hidden><select id="agoraformato" aria-label="Formato"></select><button class="forte" id="clipar">Clipar agora</button></div>
     <p id="live" role="status"></p>
@@ -171,7 +173,6 @@ code{background:var(--campo);padding:2px 6px;border-radius:4px;overflow-wrap:any
 </aside>
 <main>
   <div class="faixa ruim" id="aviso" role="alert" hidden><p></p><button class="leve" id="fecharaviso">Fechar</button></div>
-  <div class="faixa" id="nova" hidden><div><p id="novatexto"></p><p id="novaerro" class="erro peq"></p></div><button class="forte" id="atualizar">Atualizar</button></div>
   <div class="faixa" id="trabalho" role="status" hidden><p id="ttexto"></p><progress id="tbarra" max="1"></progress></div>
 
   <section id="aba-clipes">
@@ -439,7 +440,7 @@ async function atualizar(){
   if(sessao&&sessao!==E.sessao){location.reload();return}
   sessao=E.sessao;const v=E.versao,t=E.trabalho,l=E.aovivo;atualizando=v.atualizando;
   $("nova").hidden=!v.nova;$("novaerro").textContent=v.erro;
-  $("novatexto").textContent=v.atualizando?"Baixando e testando a versão nova. Pode levar alguns minutos.":`Nova versão: ${v.novidade}`+(E.ocupado?". Dá para atualizar quando a live ou o clipe terminar.":"");
+  $("novatexto").textContent=v.atualizando?"Baixando e testando a versão nova. Pode levar alguns minutos.":E.ocupado?"Dá para atualizar quando a live ou o clipe terminar.":v.novidade;$("atualizar").hidden=E.ocupado&&!v.atualizando;
   $("atualizar").disabled=v.atualizando||E.ocupado;
   $("versao").textContent=[`Instalada: ${v.instalada||"cópia manual"}.`,v.conferida&&!v.falha?(v.nova?"Há uma versão nova.":`Você está com a mais recente (conferido às ${v.conferida}).`):"",v.falha?`Não consegui consultar o GitHub: ${v.falha}`:""].filter(Boolean).join(" ");
   $("versao").className=v.falha?"erro":"suave";

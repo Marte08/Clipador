@@ -74,7 +74,7 @@ Cada live fica salva inteira na pasta das gravações: cerca de 3,5 GB por hora 
 
 ## Atualizar
 
-Quando há uma versão nova no GitHub, a página mostra um aviso com o botão **Atualizar**. Ele testa a versão nova antes de trocar os arquivos e reabre o programa sozinho. Suas configurações, contas, gravações e clipes não são alterados. Durante uma live, o botão fica travado.
+Quando há uma versão nova no GitHub, o botão **Atualizar** aparece no menu, do lado esquerdo. Ele testa a versão nova antes de trocar os arquivos e reabre o programa sozinho. Suas configurações, contas, gravações e clipes não são alterados. Durante uma live, o botão fica travado.
 
 A versão anterior fica guardada em `dados/versao_anterior`.
 

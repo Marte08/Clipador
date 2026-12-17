@@ -106,15 +106,16 @@ dialog::backdrop{background:#061015cc}
 .musicas button{padding:4px 10px;font-size:14px}
 .passos{margin:0;padding-left:22px;display:grid;gap:8px;max-width:75ch}
 code{background:var(--campo);padding:2px 6px;border-radius:4px;overflow-wrap:anywhere}
+.telas{display:grid;grid-template-columns:200px minmax(240px,400px) minmax(240px,1fr);gap:24px;width:100%;align-items:start}.telas img{width:100%;display:block;border-radius:6px;background:var(--campo);min-height:80px}.telas .dados{display:grid;gap:14px}
 #quadro{position:relative;touch-action:none;cursor:crosshair;max-width:820px;user-select:none}
 #quadro img{width:100%;display:block;border-radius:4px;min-height:120px;background:var(--campo)}
 #area{position:absolute;border:3px solid var(--acao);background:#ffc95c2e;pointer-events:none}
 .campos{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;max-width:1000px}
 .grupo{padding:26px 0;border-top:1px solid var(--linha);display:grid;gap:16px;justify-items:start}
-.grupo:first-of-type{border-top:0;padding-top:0}.grupo>.campos{width:100%}
+.grupo{grid-template-columns:minmax(0,1fr)}.grupo>*{max-width:100%;min-width:0}.grupo:first-of-type{border-top:0;padding-top:0}.grupo>.campos{width:100%}
 details summary{cursor:pointer;color:var(--suave);margin-top:20px}
 .item{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--linha);max-width:640px}
-@media(max-width:760px){.live .linha2,.postar{grid-template-columns:1fr}.postar video{position:static;max-height:40vh}.busca,.achado-linha{grid-template-columns:1fr}.dentro{padding-inline:16px}.escolha{flex-wrap:wrap}}
+@media(max-width:760px){.telas{grid-template-columns:minmax(0,1fr)}.telas>div:first-child{max-width:200px}.live .linha2,.postar{grid-template-columns:1fr}.postar video{position:static;max-height:40vh}.busca,.achado-linha{grid-template-columns:1fr}.dentro{padding-inline:16px}.escolha{flex-wrap:wrap}}
 </style>
 </head>
 <body>
@@ -130,6 +131,7 @@ details summary{cursor:pointer;color:var(--suave);margin-top:20px}
     <button role="tab" data-aba="clipes" id="tab-clipes">Clipes</button>
     <button role="tab" data-aba="buscar">Buscar cena</button>
     <button role="tab" data-aba="lives">Lives</button>
+    <button role="tab" data-aba="layout">Layout</button>
     <button role="tab" data-aba="ajustes">Ajustes</button>
   </nav>
 </div></header>
@@ -167,6 +169,24 @@ details summary{cursor:pointer;color:var(--suave);margin-top:20px}
     <div id="videos"></div>
   </section>
 
+  <section id="aba-layout" hidden>
+    <div class="cabeca"><div><h2>Layout dos seus clipes</h2><p class="suave">Monte uma vez. Todo clipe novo já sai assim.</p></div><button id="aplicar">Aplicar nos clipes que estão em revisão</button></div>
+    <div class="grupo"><h2>Abertura e final</h2>
+      <div class="telas"><div><img id="telav" alt="Prévia da telinha em pé"><p class="peq suave">TikTok e Reels</p></div><div><img id="telah" alt="Prévia da telinha deitada"><p class="peq suave">Tela cheia</p></div>
+        <div class="dados"><label>Frase de cima<input id="texto_cima" maxlength="60"></label><label>Destaque<input id="texto_canal" maxlength="60"></label><label>Frase de baixo<input id="texto_baixo" maxlength="60"></label></div></div>
+      <div class="campos"><div><label><input type="checkbox" id="abertura"> Mostrar no começo</label><label>Segundos<input type="number" id="abertura_seg" min="1" max="6" step="0.5"></label></div>
+        <div><label><input type="checkbox" id="final"> Mostrar no final</label><label>Segundos<input type="number" id="final_seg" min="1" max="8" step="0.5"></label></div></div>
+      <label><input type="checkbox" id="telas_na_cheia"> Usar também nos clipes em tela cheia</label>
+      <label><input type="checkbox" id="legendas"> Colocar legendas nos clipes em pé</label>
+      <button class="forte" id="salvarlayout">Salvar layout</button></div>
+    <div class="grupo"><h2>Posição da webcam</h2><p class="suave" id="camdica"></p>
+      <div id="cam" hidden style="width:100%;display:grid;gap:16px;justify-items:start">
+        <div id="quadro"><img id="img" alt="Quadro da sua gravação" draggable="false"><div id="area" hidden></div></div>
+        <div class="campos" style="width:100%"><label>Trocar o quadro mostrado<input type="range" id="pos" min="0" max="0.98" step="0.02" value="0.5"></label>
+        <label>Parte do jogo que aparece, da esquerda para a direita<input type="range" id="jogo" min="0" max="1" step="0.05"></label></div>
+        <button class="forte" id="salvarcam">Salvar posição</button></div></div>
+  </section>
+
   <section id="aba-ajustes" hidden>
     <div class="grupo"><h2>Como os clipes saem</h2>
       <div class="escolha" id="formatopadrao" role="radiogroup" aria-label="Formato quando você fala a palavra"></div>
@@ -176,14 +196,7 @@ details summary{cursor:pointer;color:var(--suave);margin-top:20px}
         <label>Segundos antes da palavra<input id="segundos_antes" type="number" min="5" max="175"></label>
         <label>Hashtags padrão<input id="hashtags"></label>
       </div>
-      <label><input type="checkbox" id="legendas"> Colocar legendas nos clipes em pé</label>
       <button class="forte salvar">Salvar ajustes</button></div>
-    <div class="grupo"><h2>Posição da webcam</h2><p class="suave" id="camdica"></p>
-      <div id="cam" hidden style="width:100%;display:grid;gap:16px;justify-items:start">
-        <div id="quadro"><img id="img" alt="Quadro da sua gravação" draggable="false"><div id="area" hidden></div></div>
-        <div class="campos" style="width:100%"><label>Trocar o quadro mostrado<input type="range" id="pos" min="0" max="0.98" step="0.02" value="0.5"></label>
-        <label>Parte do jogo que aparece, da esquerda para a direita<input type="range" id="jogo" min="0" max="1" step="0.05"></label></div>
-        <button class="forte" id="salvarcam">Salvar posição</button></div></div>
     <div class="grupo"><h2>Canal e gravações</h2>
       <div class="campos"><label>Seu canal na Kick<input id="canal"></label><label>Pasta das gravações<input id="pasta_videos"></label></div>
       <label><input type="checkbox" id="automatico"> Processar sozinho cada gravação nova</label>
@@ -226,6 +239,7 @@ details summary{cursor:pointer;color:var(--suave);margin-top:20px}
 <script>
 const $=id=>document.getElementById(id);$("logo").src=$("icone").href;
 const FORMATOS={vertical:"TikTok e Reels",tela:"Tela cheia",ambos:"Os dois"};
+const TEXTOS=["texto_cima","texto_canal","texto_baixo"],MARCAS=["legendas","abertura","final","telas_na_cheia"];
 let E=null,sessao="",atualizando=false,area=null,iniciou=false,achados=[],cartoes=new Map(),linhas=new Map(),rascunhos={},ultimaBusca="",assin={};
 function avisar(t){$("aviso").hidden=!t;$("aviso").firstElementChild.textContent=t||"";if(t)$("aviso").scrollIntoView({block:"nearest"})}
 $("fecharaviso").onclick=()=>avisar("");
@@ -255,7 +269,7 @@ function ajusteTempo(r,mudou){
   caixa.append(passo("inicio","Começa"),passo("fim","Termina"));pinta();return caixa}
 
 function cartao(c){
-  const tela=c.formato==="tela", r=rascunhos[c.id]??={legenda:c.legenda,inicio:c.inicio,fim:c.fim};
+  const tela=c.formato==="tela", r=rascunhos[c.id]??={legenda:c.legenda,inicio:c.inicio,fim:c.fim,telas:!!c.telas};
   const corpo=el("div",{className:"corpo"},el("div",{},el("h3",{textContent:tela?"Tela cheia":"TikTok e Reels"}),
     el("p",{className:"peq suave",textContent:`${nomeLive(c.video)}, aos ${relogio(c.inicio)}. ${Math.round(c.fim-c.inicio)} segundos`})));
   const caixa=el("article",{className:"clipe "+(tela?"tela":"vertical")},
@@ -269,9 +283,9 @@ function cartao(c){
   const tiktok=el("button",{textContent:"Postar no TikTok",hidden:!!c.envios.tiktok?.ok,onclick:()=>abrirPostar(c)});
   if(!tela)tiktok.classList.add("forte");
   if(c.situacao==="aprovado"){if(!c.envios.tiktok?.ok&&!c.envios.instagram?.ok)corpo.append(el("p",{className:"ok peq",textContent:"Salvo na pasta aprovados"}));corpo.append(el("div",{className:"fila"},baixar,tiktok,outro));return caixa}
-  const recortar=el("button",{textContent:"Aplicar novo corte",hidden:true,onclick:async()=>{if(await enviar("/api/ajustar",{id:c.id,...r}))delete rascunhos[c.id]}});
-  const mudou=()=>recortar.hidden=r.inicio===c.inicio&&r.fim===c.fim;
-  corpo.append(ajusteTempo(r,mudou),recortar);mudou();
+  const recortar=el("button",{textContent:"Aplicar mudanças",hidden:true,onclick:async()=>{if(await enviar("/api/ajustar",{id:c.id,...r}))delete rascunhos[c.id]}});
+  const mudou=()=>recortar.hidden=r.inicio===c.inicio&&r.fim===c.fim&&r.telas===!!c.telas;
+  corpo.append(ajusteTempo(r,mudou),el("label",{},el("input",{type:"checkbox",checked:r.telas,onchange:e=>{r.telas=e.target.checked;mudou()}})," Telinha no começo e no final"),recortar);mudou();
   const destinos=tela?[]:["instagram"].filter(p=>E.plataformas[p]);
   if(!tela)corpo.append(el("label",{},"Texto da postagem",el("textarea",{rows:2,value:r.legenda,oninput:e=>r.legenda=e.target.value})));
   if(destinos.length)corpo.append(el("div",{className:"marcas"},...destinos.map(p=>el("label",{},
@@ -360,7 +374,7 @@ $("formbusca").onsubmit=async e=>{e.preventDefault();const v=liveBusca(),t=$("te
 function montarEscolha(id,valor){$(id).replaceChildren(...Object.entries(FORMATOS).map(([k,t])=>el("label",{},el("input",{type:"radio",name:id,value:k,checked:k===valor}),t)))}
 const escolhido=id=>$(id).querySelector(":checked").value;
 function abrir(a){for(const b of document.querySelectorAll("nav button")){const s=b.dataset.aba===a;b.setAttribute("aria-selected",s);$("aba-"+b.dataset.aba).hidden=!s}
-  tocando?.soltar();if(a==="ajustes")prepararCam();scrollTo(0,0)}
+  tocando?.soltar();if(a==="layout"){prepararCam();mostrarTelas()};scrollTo(0,0)}
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>abrir(b.dataset.aba));
 
 function mostrarArea(){$("area").hidden=!area;if(!area)return;const [x,y,w,h]=area;Object.assign($("area").style,{left:x*100+"%",top:y*100+"%",width:w*100+"%",height:h*100+"%"})}
@@ -385,7 +399,7 @@ async function atualizar(){
   document.querySelectorAll(".palavra").forEach(x=>x.textContent=E.config.gatilhos[0]??"");
   if(!iniciou){iniciou=true;
     for(const k of ["canal","pasta_videos","segundos_antes","hashtags"])$(k).value=E.config[k];
-    $("gatilhos").value=E.config.gatilhos.join(", ");for(const k of ["automatico","legendas"])$(k).checked=E.config[k];
+    $("gatilhos").value=E.config.gatilhos.join(", ");for(const k of ["automatico",...MARCAS])$(k).checked=E.config[k];for(const k of [...TEXTOS,"abertura_seg","final_seg"])$(k).value=E.config[k];$("texto_canal").placeholder=`kick.com/${E.config.canal||"seucanal"}`;
     $("jogo").value=E.config.posicao_jogo;montarEscolha("formatopadrao",E.config.formato);montarEscolha("buscaformato",E.config.formato);
     $("agoraformato").replaceChildren(...Object.entries(FORMATOS).map(([k,n])=>el("option",{value:k,textContent:n})));$("agoraformato").value=E.config.formato;
     abrir(location.hash==="#ajustes"?"ajustes":"clipes");if(location.hash==="#ajustes"){history.replaceState(null,"","/");$("grupotiktok").scrollIntoView()}}
@@ -459,6 +473,12 @@ $("pform").onsubmit=async e=>{e.preventDefault();const m=modoPostar(),c=postando
   catch(x){$("perro").textContent=x.message;b.disabled=false}};
 $("formchaves").onsubmit=async e=>{e.preventDefault();if(await enviar("/api/tiktok_chaves",{client_key:$("ck").value,client_secret:$("cs").value}))$("ck").value=$("cs").value=""};
 $("tiktoksair").onclick=()=>enviar("/api/tiktok_sair",{});
+let relTela;function mostrarTelas(){clearTimeout(relTela);relTela=setTimeout(()=>{const q=new URLSearchParams(TEXTOS.map(k=>[k,$(k).value]));
+  $("telav").src=`/tela?formato=vertical&${q}`;$("telah").src=`/tela?formato=tela&${q}`},350)}
+for(const k of TEXTOS)$(k).oninput=mostrarTelas;
+const layout=()=>({...Object.fromEntries(TEXTOS.map(k=>[k,$(k).value.trim()])),...Object.fromEntries(MARCAS.map(k=>[k,$(k).checked])),abertura_seg:Math.min(6,Math.max(1,+$("abertura_seg").value||2)),final_seg:Math.min(8,Math.max(1,+$("final_seg").value||3))});
+$("salvarlayout").onclick=async e=>{const b=e.target;salvo(b,await enviar("/api/config",layout()))};
+$("aplicar").onclick=e=>fazendo(e.target,"Aplicando",async()=>{if(!await enviar("/api/config",layout()))return;const d=await enviar("/api/aplicar_layout",{});if(d)avisar(d.quantos?`O layout está sendo aplicado em ${d.quantos} clipe(s). Acompanhe na aba Clipes.`:"Nenhum clipe em revisão para mudar.")});
 let origem=null;
 const ponto=e=>{const b=$("quadro").getBoundingClientRect();return [Math.min(1,Math.max(0,(e.clientX-b.left)/b.width)),Math.min(1,Math.max(0,(e.clientY-b.top)/b.height))]};
 $("quadro").onpointerdown=e=>{origem=ponto(e);$("quadro").setPointerCapture(e.pointerId)};
@@ -470,7 +490,7 @@ $("salvarcam").onclick=async e=>{const b=e.target;salvo(b,await enviar("/api/con
 document.querySelectorAll(".salvar").forEach(b=>b.onclick=async()=>salvo(b,await enviar("/api/config",{
   canal:$("canal").value,pasta_videos:$("pasta_videos").value.trim().replace(/^"|"$/g,""),formato:escolhido("formatopadrao"),
   gatilhos:$("gatilhos").value.split(",").map(x=>x.trim()).filter(Boolean),segundos_antes:Math.min(175,Math.max(5,+$("segundos_antes").value||40)),
-  hashtags:$("hashtags").value,automatico:$("automatico").checked,legendas:$("legendas").checked})));
+  hashtags:$("hashtags").value,automatico:$("automatico").checked})));
 $("formbaixar").onsubmit=async e=>{e.preventDefault();if(await enviar("/api/baixar",{link:$("link").value}))$("link").value=""};
 $("clipar").onclick=e=>fazendo(e.target,"Criando",()=>enviar("/api/clipar_agora",{formato:$("agoraformato").value}));
 $("procurar").onclick=e=>fazendo(e.target,"Procurando",()=>enviar("/api/procurar_versao",{}));

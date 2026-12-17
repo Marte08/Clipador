@@ -18,7 +18,7 @@ Abra `iniciar.bat` antes da live e deixe a janela preta aberta. A página do Cli
 
 Na primeira vez, o programa baixa o modelo de voz (cerca de 1,6 GB). Faça isso antes da live, gerando clipes de uma gravação curta. A janela preta mostra se ele está usando a placa de vídeo.
 
-A posição da webcam já vem marcada no canto superior esquerdo, de forma aproximada. Com uma gravação na pasta, contorne a webcam com precisão na aba Ajustes e clique em **Salvar posição**.
+A posição da webcam já vem marcada no canto superior esquerdo, de forma aproximada. Com uma gravação na pasta, contorne a webcam com precisão na aba Layout e clique em **Salvar posição**.
 
 ### Ao vivo, direto da Kick
 
@@ -46,6 +46,12 @@ Gravações que já estavam na pasta só são processadas quando você clica em 
 - **Tela cheia:** deitado, igual à transmissão e sem legenda, para baixar e mandar aos amigos.
 
 Na aba Ajustes você escolhe qual sai quando fala "clipa", ou os dois. Em cada clipe há um botão para criar a versão no outro formato.
+
+### Layout: abertura e final
+
+Na aba **Layout** você escolhe a telinha que aparece no começo e no fim de cada clipe: os três textos, quantos segundos dura e se ela também vale para a tela cheia. Todo clipe novo já sai assim.
+
+Para mudar os clipes que já estão na lista, clique em **Aplicar nos clipes que estão em revisão**. Em cada clipe também dá para ligar ou desligar a telinha.
 
 ### Buscar cena
 

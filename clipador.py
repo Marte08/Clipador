@@ -2,6 +2,7 @@
 
 Uso:  python clipador.py      (abre http://127.0.0.1:8765 no navegador)
 """
+import base64
 import difflib
 import hashlib
 import importlib
@@ -54,6 +55,14 @@ CONFIG_PADRAO = {
     "posicao_jogo": 0.5,         # 0 = esquerda, 0.5 = centro, 1 = direita
     "faixa_microfone": 0,        # faixa de áudio em que a sua voz é ouvida
     "legendas": True,
+    "abertura": True,            # telinha do canal no começo do clipe
+    "final": True,               # e no fim
+    "abertura_seg": 2,
+    "final_seg": 3,
+    "telas_na_cheia": True,      # também nos clipes em tela cheia
+    "texto_cima": "Clipe tirado das lives em",
+    "texto_canal": "",           # vazio usa kick.com/ e o canal
+    "texto_baixo": "Live todos os dias à noite",
     "hashtags": "#kick #clipes #gameplay",
     "modelo": "auto",            # auto, small, medium, large-v3-turbo, large-v3
     "gpu": "auto",               # auto usa a placa NVIDIA se ela funcionar; False força o processador
@@ -317,26 +326,115 @@ def filtro_vertical(cfg):
             f"[cam][jogo]vstack,format=yuv420p")
 
 
-def renderizar(video, inicio, fim, palavras, cfg, destino, formato="vertical"):
-    nome_ass = destino.stem + ".ass"
-    ass = destino.parent / nome_ass
-    if formato == "tela":
-        filtro = "[0:v]scale='min(1920,iw)':-2,format=yuv420p"
-    else:
-        filtro = filtro_vertical(cfg)
-        if cfg["legendas"] and criar_legenda(palavras, inicio, fim, ass):
-            filtro += f",ass={nome_ass}"
-    tmp = destino.with_name(destino.stem + ".parcial.mp4")
+def fundo_da_tela(formato):
+    import artes
+    arte = artes.TELA if formato == "tela" else artes.VERTICAL
+    arq = DADOS / f"fundo_{formato}_{len(arte)}.jpg"
+    if not arq.exists():
+        tmp = arq.with_name(f"{secrets.token_hex(4)}.tmp")
+        tmp.write_bytes(base64.b64decode(arte))
+        os.replace(tmp, arq)
+    return arq
+
+
+def criar_texto_da_tela(cfg, formato, segundos, destino):
+    """Os três textos da telinha: frase, canal em destaque e chamada."""
+    larg, alt, centro, linhas_y, cabe = (1920, 1080, 1410, (385, 525, 665), 800) if formato == "tela" \
+        else (1080, 1920, 540, (1235, 1375, 1515), 900)
+
+    def limpo(t):
+        return re.sub(r"[{}\\\\\n\r]", "", str(t)).strip()[:60]
+    canal = limpo(cfg["texto_canal"]) or f"kick.com/{cfg['canal'] or 'seucanal'}"
+    textos = (limpo(cfg["texto_cima"]), canal, limpo(cfg["texto_baixo"]))
+    linhas = [
+        "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {larg}", f"PlayResY: {alt}", "WrapStyle: 2", "",
+        "[V4+ Styles]",
+        "Format: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BackColour, Bold, BorderStyle, "
+        "Outline, Shadow, Alignment, MarginL, MarginR, MarginV",
+        "Style: T,Bahnschrift,66,&H00EAF6FF,&H000A0312,&H00000000,-1,1,4,0,5,0,0,0",
+        "Style: C,Bahnschrift,118,&H000A0312,&H005CC9FF,&H005CC9FF,-1,3,20,0,5,0,0,0", "",
+        "[Events]", "Format: Layer, Start, End, Style, Text",
+    ]
+    for i, (t, y) in enumerate(zip(textos, linhas_y)):
+        if t:
+            tamanho = min(118 if i == 1 else 66, int(cabe / (0.52 * len(t))))
+            entra = i * 120
+            linhas.append(f"Dialogue: 0,{tempo_ass(0)},{tempo_ass(segundos)},{'C' if i == 1 else 'T'},"
+                          f"{{\\move({centro},{y + 40},{centro},{y},{entra},{entra + 260})\\fs{tamanho}"
+                          f"\\fade(255,0,0,{entra},{entra + 260},99999,99999)}}{t}")
+    destino.write_text("\n".join(linhas), encoding="utf-8")
+
+
+def tela_de_exemplo(cfg, formato):
+    """Imagem da telinha para conferir os textos na página."""
+    ass = DADOS / f"exemplo_{secrets.token_hex(4)}.ass"
     try:
-        rodar_ffmpeg(["-ss", f"{inicio:.2f}", "-t", f"{fim - inicio:.2f}", "-i", str(video.resolve()),
-                      "-filter_complex", filtro + "[v]", "-map", "[v]", "-map", "0:a:0?",
-                      "-fpsmax", "60", *codificador(), "-maxrate", "12M",
-                      "-bufsize", "24M", "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2",
-                      "-movflags", "+faststart", str(tmp)], pasta=destino.parent)
-        os.replace(tmp, destino)
+        criar_texto_da_tela(cfg, formato, 5, ass)
+        return rodar_ffmpeg(["-loop", "1", "-framerate", "10", "-t", "2", "-i", str(fundo_da_tela(formato)),
+                             "-vf", f"ass={ass.name},select='gte(t,1.5)',scale=-2:{540 if formato == 'tela' else 960}",
+                             "-frames:v", "1", "-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "4", "-"], pasta=DADOS)
     finally:
         ass.unlink(missing_ok=True)
-        tmp.unlink(missing_ok=True)
+
+
+def telas_do_clipe(cfg, formato, usar):
+    """[segundos da abertura, segundos do final]; zero é sem telinha."""
+    if usar is None:
+        usar = formato != "tela" or cfg["telas_na_cheia"]
+    if not usar:
+        return 0, 0
+    return (min(6, max(1, float(cfg["abertura_seg"]))) if cfg["abertura"] else 0,
+            min(8, max(1, float(cfg["final_seg"]))) if cfg["final"] else 0)
+
+
+def renderizar(video, inicio, fim, palavras, cfg, destino, formato="vertical", usar_telas=None):
+    """Monta o arquivo e devolve quantos segundos a abertura ocupa."""
+    nome_ass = destino.stem + ".ass"
+    temporarios = [destino.parent / nome_ass]
+    if formato == "tela":
+        filtro = "[0:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:-1:-1,setsar=1,format=yuv420p"
+    else:
+        filtro = filtro_vertical(cfg)
+        if cfg["legendas"] and criar_legenda(palavras, inicio, fim, temporarios[0]):
+            filtro += f",ass={nome_ass}"
+    with av.open(str(video)) as c:
+        taxa = min(60, round(float(c.streams.video[0].average_rate or 30)) or 30)
+        tem_som = bool(c.streams.audio)
+    abertura, final = telas_do_clipe(cfg, formato, usar_telas)
+    entradas = ["-ss", f"{inicio:.2f}", "-t", f"{fim - inicio:.2f}", "-i", str(video.resolve())]
+    filtro += f",fps={taxa},settb=1/{taxa},setpts=PTS-STARTPTS[v1]"
+    som = "[0:a:0]aresample=48000:async=1:first_pts=0,asetpts=PTS-STARTPTS" if tem_som else \
+        f"anullsrc=r=48000:cl=stereo,atrim=0:{fim - inicio:.2f}"
+    filtro += f";{som},aformat=sample_fmts=fltp:channel_layouts=stereo[a1]"
+    partes = []
+    for n, seg in ((0, abertura), (2, final)):
+        if not seg:
+            continue
+        ass = destino.parent / f"{destino.stem}_{n}.ass"
+        criar_texto_da_tela(cfg, formato, seg, ass)
+        temporarios.append(ass)
+        entradas += ["-loop", "1", "-framerate", str(taxa), "-t", str(seg), "-i",
+                     str(fundo_da_tela(formato).resolve())]
+        i = len(partes) + 1
+        some = f",fade=t=out:st={seg - 0.3:.2f}:d=0.3" if n == 0 else ""
+        filtro += (f";[{i}:v]ass={ass.name},setsar=1,fade=t=in:d=0.25{some},format=yuv420p,fps={taxa},"
+                   f"settb=1/{taxa}[v{n}]"
+                   f";anoisesrc=r=48000:c=pink:a=0.35:d={seg},bandpass=f=700:w=900,afade=t=in:d=0.18,"
+                   f"afade=t=out:st=0.18:d=0.5,aformat=sample_fmts=fltp:channel_layouts=stereo[a{n}]")
+        partes.append(n)
+    ordem = sorted(partes + [1])
+    filtro += ";" + "".join(f"[v{n}][a{n}]" for n in ordem) + f"concat=n={len(ordem)}:v=1:a=1[v][a]"
+    tmp = destino.with_name(destino.stem + ".parcial.mp4")
+    temporarios.append(tmp)
+    try:
+        rodar_ffmpeg([*entradas, "-filter_complex", filtro, "-map", "[v]", "-map", "[a]",
+                      *codificador(), "-maxrate", "12M", "-bufsize", "24M", "-c:a", "aac", "-b:a", "128k",
+                      "-ar", "48000", "-ac", "2", "-movflags", "+faststart", str(tmp)], pasta=destino.parent)
+        os.replace(tmp, destino)
+    finally:
+        for t in temporarios:
+            t.unlink(missing_ok=True)
+    return abertura
 
 
 def arquivo_transcricao(video):
@@ -361,12 +459,12 @@ def criar_clipe(video, t, palavras, cfg, total, trecho=None, formato=None, orige
     prontos = []
     for f in formatos_de(formato or cfg["formato"]):
         chave = secrets.token_hex(6)
-        renderizar(video, inicio, fim, palavras, cfg, CLIPES / f"{chave}.mp4", f)
-        prontos.append(chave)
-    for chave, f in zip(prontos, formatos_de(formato or cfg["formato"])):
+        prontos.append((chave, f, renderizar(video, inicio, fim, palavras, cfg, CLIPES / f"{chave}.mp4", f)))
+    for chave, f, abertura in prontos:
         mudar("clipes", chave, video=video.name, gatilho=t, inicio=round(inicio, 1), fim=round(fim, 1), total=total,
               situacao="revisar", legenda=cfg["hashtags"], versao=1, envios={}, criado=time.time(), formato=f,
-              origem=origem, ouvido=ouvido)
+              origem=origem, ouvido=ouvido, abertura=abertura,
+              telas=any(telas_do_clipe(cfg, f, None)))
 
 
 def processar(nome):
@@ -389,16 +487,17 @@ def processar(nome):
     mudar("videos", nome, situacao="pronto", encontrados=len(momentos))
 
 
-def ajustar(chave, inicio, fim):
+def ajustar(chave, inicio, fim, telas=None):
     c = estado()["clipes"][chave]
     video = listar_videos().get(c["video"])
     if not video:
         raise RuntimeError("A gravação original não está mais na pasta, então não dá para refazer o corte.")
     trabalho.update(texto="Refazendo o corte", progresso=0.3)
-    palavras = json.loads(arquivo_transcricao(video).read_text(encoding="utf-8"))
-    renderizar(video, inicio, fim, palavras, config(), CLIPES / f"{chave}.mp4",
-               c.get("formato", "vertical"))
-    mudar("clipes", chave, inicio=inicio, fim=fim, versao=c["versao"] + 1, situacao="revisar")
+    cache = arquivo_transcricao(video)
+    palavras = json.loads(cache.read_text(encoding="utf-8")) if cache.exists() else []
+    cfg, formato = config(), c.get("formato", "vertical")
+    abertura = renderizar(video, inicio, fim, palavras, cfg, CLIPES / f"{chave}.mp4", formato, telas)
+    mudar("clipes", chave, inicio=inicio, fim=fim, abertura=abertura, telas=any(telas_do_clipe(cfg, formato, telas)), versao=c["versao"] + 1, situacao="revisar")
 
 
 # ---------------------------------------------------------------- busca de cenas
@@ -881,7 +980,7 @@ def conferir_postagem(o, duracao_clipe):
         raise ValueError("Conteúdo pago por uma marca não pode ficar como Somente eu.")
     if duracao_clipe > conta.get("max_video_post_duration_sec", 600):
         raise ValueError(f"Sua conta só posta vídeos de até {conta['max_video_post_duration_sec']} segundos.")
-    info = {"title": o["titulo"][:2200], "privacy_level": o["privacidade"],
+    info = {"video_cover_timestamp_ms": int(o.get("capa_ms", 1000)), "title": o["titulo"][:2200], "privacy_level": o["privacidade"],
             "disable_comment": not o["comentarios"] or conta.get("comment_disabled", False),
             "disable_duet": not o["dueto"] or conta.get("duet_disabled", False),
             "disable_stitch": not o["costura"] or conta.get("stitch_disabled", False),
@@ -931,6 +1030,7 @@ def postar_tiktok(arquivo, opcoes):
 def publicar_tiktok(chave, opcoes, voltar):
     """voltar é a situação do clipe antes do envio."""
     trabalho.update(texto="Enviando para o TikTok", progresso=0.5)
+    opcoes = {**opcoes, "capa_ms": (estado()["clipes"][chave].get("abertura", 0) + 1) * 1000}
     try:
         envio = {"ok": True, "msg": postar_tiktok(CLIPES / f"{chave}.mp4", opcoes)}
     except Exception as e:
@@ -1199,10 +1299,14 @@ class Pagina(BaseHTTPRequestHandler):
             elif m := re.fullmatch(r"/clipe/([0-9a-f]{12})\.mp4", u.path):
                 nome = nome_do_arquivo(m[1], estado()["clipes"][m[1]]) if "baixar" in q else None
                 self.enviar_video(CLIPES / f"{m[1]}.mp4", nome)
+            elif u.path == "/tela":
+                campos = {k: q.get(k, "") for k in ("texto_cima", "texto_canal", "texto_baixo")}
+                self.enviar(tela_de_exemplo({**config(), **campos}, q.get("formato", "vertical")), "image/jpeg")
             elif u.path == "/previa":
                 self.enviar(previa(listar_videos()[q["video"]], float(q["inicio"]), float(q["fim"])), "video/mp4")
             elif m := re.fullmatch(r"/capa/([0-9a-f]{12})\.jpg", u.path):
-                self.enviar(rodar_ffmpeg(["-ss", "1", "-i", str(CLIPES / f"{m[1]}.mp4"), "-frames:v", "1",
+                abertura = estado()["clipes"].get(m[1], {}).get("abertura", 0)
+                self.enviar(rodar_ffmpeg(["-ss", str(abertura + 1), "-i", str(CLIPES / f"{m[1]}.mp4"), "-frames:v", "1",
                                           "-vf", "scale=540:-2", "-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "5",
                                           "-"]), "image/jpeg")
             elif u.path == "/tiktok/login":
@@ -1361,6 +1465,15 @@ class Pagina(BaseHTTPRequestHandler):
             return criar_da_pagina(video, float(d["inicio"]), float(d["fim"]), d["formato"])
         if rota == "/api/clipar_agora":
             return clipar_agora(d["formato"])
+        if rota == "/api/aplicar_layout":
+            videos, quantos = listar_videos(), 0
+            with trava:
+                for k, c in estado()["clipes"].items():
+                    if c["situacao"] == "revisar" and c["video"] in videos:
+                        mudar("clipes", k, situacao="ocupado")
+                        fila.put(("ajustar", k, (c["inicio"], c["fim"], None)))
+                        quantos += 1
+            return {"quantos": quantos}
         chave = d["id"]
         if rota == "/api/outro_formato":
             c = estado()["clipes"][chave]
@@ -1397,7 +1510,7 @@ class Pagina(BaseHTTPRequestHandler):
                 if not (0 <= a < b <= total + 1 and 3 <= b - a <= 180):
                     raise ValueError("O clipe precisa ter entre 3 e 180 segundos, dentro da gravação.")
                 mudar("clipes", chave, situacao="ocupado", legenda=d["legenda"])
-                fila.put(("ajustar", chave, (a, b)))
+                fila.put(("ajustar", chave, (a, b, d.get("telas"))))
             elif rota == "/api/aprovar":
                 prontas = plataformas()
                 destinos = [x for x in d["destinos"] if x == "instagram" and prontas[x]

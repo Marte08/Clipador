@@ -78,8 +78,8 @@ progress::-webkit-progress-bar{background:var(--trilho)}progress::-webkit-progre
 
 /* clipes */
 #aba-clipes{margin-inline:auto}
-#clipes{display:grid;grid-template-columns:repeat(auto-fill,minmax(224px,1fr));gap:26px 20px;align-items:start}
-#clipes.deitados{grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}
+.grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(224px,1fr));gap:26px 20px;align-items:start}
+.grade.deitados{grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}
 .clipe{min-width:0}
 .midia{position:relative;border-radius:12px;overflow:hidden;background:#000;border:1px solid var(--linha)}
 .midia video{width:100%;display:block;aspect-ratio:9/16;object-fit:contain}
@@ -134,7 +134,7 @@ progress::-webkit-progress-bar{background:var(--trilho)}progress::-webkit-progre
 .grupo>*{max-width:100%;min-width:0}.grupo>.campos{width:100%}
 .telas{display:grid;grid-template-columns:170px minmax(220px,360px) minmax(240px,1fr);gap:24px;width:100%;align-items:start}
 .telas img{width:100%;display:block;border-radius:10px;background:var(--campo);min-height:80px;margin-bottom:6px}.telas .dados{display:grid;gap:14px}
-details summary{cursor:pointer;color:var(--suave)}#lixo{margin-top:34px}
+details summary{cursor:pointer;color:var(--suave)}#lixo{margin-top:34px}#duvidosos{margin-top:44px;padding-top:28px;border-top:1px solid var(--linha)}#duvidosos h2{font-size:22px}
 .item{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--linha);max-width:640px}
 .vazio{border:1px dashed var(--linha);border-radius:14px;padding:44px 24px;text-align:center;color:var(--suave);display:grid;gap:14px;justify-items:center}
 
@@ -161,7 +161,7 @@ code{background:var(--campo);padding:2px 6px;border-radius:4px;overflow-wrap:any
   #nova{margin:12px 0 0}aside{position:static;height:auto;padding:14px}aside::after{display:none}.marca{padding-bottom:12px}
   nav{display:flex;overflow-x:auto}nav button{white-space:nowrap}.pe{padding:12px 4px 0;margin:0}main{padding:22px 16px 70px}
   .busca,.achado-linha,.telas,.live .linha2,.postar{grid-template-columns:minmax(0,1fr)}.telas>div:first-child{max-width:170px}.postar video{position:static;max-height:40vh}
-  #clipes{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}#clipes.deitados{grid-template-columns:minmax(0,1fr)}.acoes{flex-wrap:wrap}.acoes>:first-child{flex-basis:100%}}
+  .grade{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}.grade.deitados{grid-template-columns:minmax(0,1fr)}.acoes{flex-wrap:wrap}.acoes>:first-child{flex-basis:100%}}
 </style>
 <script>try{if(localStorage.aparencia==="claro")document.documentElement.classList.add("claro")}catch{}</script>
 </head>
@@ -188,7 +188,9 @@ code{background:var(--campo);padding:2px 6px;border-radius:4px;overflow-wrap:any
   <section id="aba-clipes">
     <div class="cabeca"><h2>Clipes</h2><div class="fila"><button id="limpar">Descartar todos</button><div class="escolha" id="filtro" role="radiogroup" aria-label="Mostrar"></div></div></div>
     <div id="vazio" class="vazio"><p>Nenhum clipe por aqui ainda. Fale “<span class="palavra"></span>” na live ou procure um momento que já passou.</p><button id="irbuscar">Buscar cena</button></div>
-    <div id="clipes"></div>
+    <div id="clipes" class="grade"></div>
+    <div id="duvidosos" hidden><div class="cabeca"><div><h2>Em dúvida</h2><p class="suave peq">Pareceu um pedido de clipe, mas pode ser “clica” ou outra palavra. Diga o que foi.</p></div><button id="limparduvidas">Descartar os em dúvida</button></div>
+      <div id="clipesduvida" class="grade"></div></div>
     <details id="lixo" hidden><summary id="lixotitulo"></summary><button id="voltar" style="margin:14px 0 6px">Recuperar todos</button><div id="descartados"></div></details>
   </section>
 
@@ -337,8 +339,9 @@ function menu(itens){const d=el("details",{className:"menu"},el("summary",{textC
   d.addEventListener("click",e=>{if(e.target.closest("div button,div a"))d.open=false});return d}
 document.addEventListener("click",e=>document.querySelectorAll(".menu[open]").forEach(m=>m.contains(e.target)||(m.open=false)));
 document.addEventListener("keydown",e=>{if(e.key==="Escape")document.querySelectorAll(".menu[open]").forEach(m=>{m.open=false;m.firstChild.focus()})});
-let emRevisao=[],noLixo=[],armado=0;
+let falando=null,naDuvida=[],emRevisao=[],noLixo=[],armado=0;
 function desarmar(){clearTimeout(armado);armado=0;$("limpar").textContent="Descartar todos";$("limpar").classList.remove("forte")}
+const emDuvida=c=>c.origem==="duvida"&&c.situacao!=="aprovado"&&c.situacao!=="descartado";
 function cartao(c){
   const tela=c.formato==="tela",revisar=c.situacao==="revisar",corpo=el("div",{className:"corpo"},el("div",{},el("h3",{className:"uma",textContent:`Clipe aos ${relogio(c.inicio)}`}),
     el("p",{className:"peq suave uma",title:`${nomeLive(c.video)}${c.ouvido?`. Ouvi “${c.ouvido}”`:""}`,textContent:c.ouvido?`Ouvi “${c.ouvido}”`:nomeLive(c.video)})));
@@ -355,6 +358,11 @@ function cartao(c){
   const tiktok=c.envios.tiktok?.ok?null:el("button",{textContent:principalTikTok?"Postar":"Postar no TikTok",title:"Postar no TikTok",ariaLabel:"Postar no TikTok",onclick:()=>abrirPostar(c)});
   const aprovar=d=>enviar("/api/aprovar",{id:c.id,legenda:c.legenda,destinos:d});
   const principal=tela||!tiktok?link("botao"+(tela?" forte":""),"Baixar"):tiktok;if(principal===tiktok)tiktok.classList.add("forte");
+  if(emDuvida(c)){      // aqui a pergunta é só uma: foi um pedido ou não?
+    corpo.append(el("button",{textContent:"Ouvir a palavra",onclick:e=>fazendo(e.target,"Tocando",async()=>{const a=new Audio(`/previa?video=${encodeURIComponent(c.video)}&inicio=${Math.max(0,c.gatilho-3)}&fim=${Math.min(c.total,c.gatilho+3)}`);
+        falando?.pause();falando=a;await new Promise((ok,erro)=>{a.onended=a.onpause=ok;a.onerror=()=>erro(new Error("Não consegui tocar esse trecho."));a.play().catch(erro)}).catch(x=>avisar(x.message))})}),
+      el("div",{className:"acoes"},el("button",{className:"forte",textContent:"Foi pedido",onclick:()=>enviar("/api/confirmar",{id:c.id})}),el("button",{textContent:"Descartar",onclick:()=>enviar("/api/descartar",{id:c.id})})));
+    return caixa}
   const editar=revisar?el("button",{textContent:"Editar",onclick:e=>fazendo(e.target,"Abrindo",()=>abrirEditor(c))}):null;
   corpo.append(el("div",{className:"acoes"},principal,...(editar?[editar]:[]),menu([principal===tiktok?link("botao","Baixar vídeo"):tiktok,
     revisar&&!tela&&E.plataformas.instagram&&!c.envios.instagram?.ok?el("button",{textContent:"Publicar no Instagram",onclick:()=>aprovar(["instagram"])}):null,
@@ -408,7 +416,7 @@ function linhaLive(v){
   const dados=el("div",{className:"dados"},el("div",{},el("h3",{textContent:nomeLive(v.nome)}),el("p",{className:"peq suave",textContent:`${t}${v.duracao?`. Duração ${relogio(v.duracao)}`:""}`})),
     el("div",{className:"fila"},el("button",{textContent:"Buscar cena",onclick:()=>{$("buscalive").value=v.nome;trocarLive();abrir("buscar");$("texto").focus()}}),
       el("button",{className:v.situacao==="pronto"?"":"forte",textContent:v.situacao==="pronto"?"Procurar de novo":"Gerar clipes",disabled:parado,onclick:()=>enviar("/api/processar",{video:v.nome})})));
-  const duvidas=v.duvidas?.length&&toca?el("details",{},el("summary",{textContent:`Trechos em dúvida (${v.duvidas.length}): pareceram um pedido de clipe, mas não tive certeza`}),
+  const duvidas=v.duvidas?.length&&toca?el("details",{},el("summary",{textContent:`Trechos em dúvida (${v.duvidas.length}): pareceram um pedido de clipe. Os mais prováveis já estão na aba Clipes`}),
     el("div",{},...v.duvidas.map(([t,dito])=>{const feito=E.clipes.some(c=>c.video===v.nome&&c.situacao!=="descartado"&&c.inicio<=t&&c.fim>=t-3);
       return el("div",{className:"duvida"},el("span",{textContent:`${relogio(t)}: “${dito}”`}),el("button",{textContent:"Ouvir",onclick:()=>toca.ouvir(Math.max(0,t-5))}),
         el("button",{textContent:feito?"Clipe criado":"Criar clipe",disabled:feito,onclick:e=>fazendo(e.target,"Criando",()=>enviar("/api/clipar",{video:v.nome,inicio:Math.max(0,t-E.config.segundos_antes),fim:Math.max(3,t-.3),formato:E.config.formato}))}))}))):null;
@@ -478,12 +486,13 @@ async function atualizar(){
   if(mudou("clipes",[E.clipes,E.plataformas,filtroAtual])){
     const tipo=c=>c.formato==="tela"?"tela":"vertical",todos=E.clipes.filter(c=>c.situacao!=="descartado"),fora=E.clipes.filter(c=>c.situacao==="descartado");
     const quantos=k=>todos.filter(c=>tipo(c)===k).length;if(!filtroAtual)filtroAtual=quantos("vertical")||!quantos("tela")?"vertical":"tela";
-    const vivos=todos.filter(c=>tipo(c)===filtroAtual);
+    const vistos=todos.filter(c=>tipo(c)===filtroAtual),vivos=vistos.filter(c=>!emDuvida(c)),incertos=vistos.filter(emDuvida);
     $("filtro").replaceChildren(...["vertical","tela"].map(k=>el("label",{},el("input",{type:"radio",name:"filtro",value:k,checked:k===filtroAtual,onchange:()=>{filtroAtual=k;atualizar()}}),`${FORMATOS[k]} (${quantos(k)})`)));
-    $("clipes").classList.toggle("deitados",filtroAtual==="tela");
+    for(const g of ["clipes","clipesduvida"])$(g).classList.toggle("deitados",filtroAtual==="tela");
     // o bloco tem a largura dos clipes: título, filtro e vídeos ficam sempre alinhados
-    const larg=filtroAtual==="tela"?420:260;$("aba-clipes").style.maxWidth=vivos.length?Math.max(520,vivos.length*larg+(vivos.length-1)*20)+"px":"";
-    sincronizar($("clipes"),vivos.map(c=>{const s=JSON.stringify([c,E.plataformas]),g=cartoes.get(c.id);if(g?.s===s)return g.n;const n=cartao(c);cartoes.set(c.id,{s,n});return n}));
+    const larg=filtroAtual==="tela"?420:260;$("aba-clipes").style.maxWidth=vistos.length?Math.max(520,Math.max(vivos.length,incertos.length)*(larg+20)-20)+"px":"";
+    const montar=c=>{const s=JSON.stringify([c,E.plataformas]),g=cartoes.get(c.id);if(g?.s===s)return g.n;const n=cartao(c);cartoes.set(c.id,{s,n});return n};
+    sincronizar($("clipes"),vivos.map(montar));sincronizar($("clipesduvida"),incertos.map(montar));$("duvidosos").hidden=!incertos.length;naDuvida=incertos.filter(c=>c.situacao==="revisar").map(c=>c.id);$("limparduvidas").hidden=naDuvida.length<2;
     emRevisao=vivos.filter(c=>c.situacao==="revisar").map(c=>c.id);noLixo=fora.map(c=>c.id);$("limpar").hidden=emRevisao.length<2;$("voltar").hidden=fora.length<2;desarmar();
     $("vazio").hidden=vivos.length>0;const n=todos.filter(c=>c.situacao==="revisar").length;$("conta").hidden=!n;$("conta").textContent=n;
     $("lixo").hidden=!fora.length;$("lixotitulo").textContent=`Descartados (${fora.length})`;
@@ -600,6 +609,7 @@ $("quadro").onpointermove=e=>{if(!origem)return;const p=ponto(e);area=[Math.min(
 $("quadro").onpointerup=()=>origem=null;
 $("pos").onchange=carregarQuadro;$("limpar").onclick=async()=>{if(!armado){$("limpar").textContent=`Confirmar: descartar ${emRevisao.length}`;$("limpar").classList.add("forte");armado=setTimeout(desarmar,5000);return}
   const ids=[...emRevisao];desarmar();await enviar("/api/descartar_todos",{ids})};
+$("limparduvidas").onclick=()=>enviar("/api/descartar_todos",{ids:naDuvida});
 $("voltar").onclick=()=>enviar("/api/recuperar_todos",{ids:noLixo});
 $("irbuscar").onclick=()=>abrir("buscar");
 function salvo(b,ok){if(!ok)return;const t=b.textContent;b.textContent="Salvo";setTimeout(()=>b.textContent=t,1500)}

@@ -194,6 +194,7 @@ def ouvir(video, inicio, fim, cfg, folga=4, dica=False):
     with _trava_modelo:
         segmentos, _ = carregar_modelo(cfg).transcribe(
             audio, language=cfg["idioma"], word_timestamps=True, vad_filter=True,
+            vad_parameters={"threshold": 0.3 if dica else 0.5},      # um "clipa" curto no meio do tiroteio
             condition_on_previous_text=False, hotwords=" ".join(cfg["gatilhos"]) if dica else None)
         for s in segmentos:
             for p in s.words or []:
@@ -545,7 +546,7 @@ def criar_clipe(video, t, palavras, cfg, total, trecho=None, formato=None, orige
     fim = trecho[1] if trecho else max(1, t - cfg["margem_gatilho"])
     inicio = trecho[0] if trecho else max(0, fim - cfg["segundos_antes"])
     perto = [p[2] for p in palavras if t - 3 <= p[0] <= t + 2]
-    ouvido = " ".join(perto)[:160] if origem == "voz" else ""
+    ouvido = " ".join(perto)[:160] if origem in ("voz", "duvida") else ""
     manual = zooms is not None
     if not manual:
         zooms = achar_reacoes(video, inicio, fim, palavras, cfg) if cfg["zoom"] else []
@@ -562,8 +563,8 @@ def criar_clipe(video, t, palavras, cfg, total, trecho=None, formato=None, orige
 
 
 def segunda_escuta(video, total, cfg, cache, achados):
-    """Ouve a live toda procurando a palavra de propósito. Acha mais e erra mais: por isso só sugere."""
-    arq = cache.with_name(f"{cache.stem}_dica.json")
+    """Ouve a live toda procurando a palavra de propósito. Acha mais e erra mais: por isso vai para Em dúvida."""
+    arq = cache.with_name(f"{cache.stem}_dica2.json")
     if arq.exists():
         palavras = json.loads(arq.read_text(encoding="utf-8"))
     else:
@@ -573,8 +574,11 @@ def segunda_escuta(video, total, cfg, cache, achados):
             if all(abs(t - a) > 3 for a in achados)]
 
 
-def processar(nome, caprichar=False):
-    """caprichar é o pedido feito na página: escuta duas vezes e traz de volta clipes descartados que valem."""
+MAX_DUVIDAS = 15      # clipes em dúvida por live; o resto fica só na lista da aba Lives
+
+
+def processar(nome, caprichar=False, recuperar=False):
+    """caprichar escuta duas vezes. recuperar, do botão Procurar de novo, traz de volta descartados que valem."""
     cfg = config()
     video = listar_videos()[nome]
     total = duracao(video)
@@ -583,27 +587,54 @@ def processar(nome, caprichar=False):
     if palavras is None or any(len(p) < 4 for p in palavras):      # o formato antigo ouvia "clipa" no barulho
         palavras = transcrever(video, total, cfg)
         gravar(cache, palavras)
-    duvidas = []
+    duvidas, falhas = [], []
     trabalho["texto"] = "Conferindo os pedidos de clipe"
     momentos = momentos_falados(video, palavras, cfg, {}, duvidas)
-    novos = voltaram = 0
+
+    def montar(t, origem, fala):
+        """"novo", "voltou" ou None, quando o clipe já existe ou você já descartou."""
+        fim = t - cfg["margem_gatilho"]
+        iguais = {k: c for k, c in estado()["clipes"].items() if c["video"] == nome and (
+            abs(t - c["gatilho"]) < 2 if c.get("origem", "voz") in ("voz", "duvida") else abs(fim - c["fim"]) < 2)}
+        if not iguais:
+            try:
+                criar_clipe(video, t, fala, cfg, total, origem=origem)
+            except Exception as e:      # um clipe com problema não pode derrubar os outros
+                traceback.print_exc()
+                falhas.append(str(e))
+                return None
+            return "novo"
+        if recuperar and all(c["situacao"] == "descartado" for c in iguais.values()) and (
+                origem == "voz" or all(c.get("origem", "voz") == "voz" for c in iguais.values())):
+            for k in iguais:
+                mudar("clipes", k, situacao="revisar", origem=origem, criado=time.time())
+            return "voltou"
+        if origem == "voz":      # antes era dúvida, agora é certeza
+            for k, c in iguais.items():
+                if c.get("origem") == "duvida" and c["situacao"] == "revisar":
+                    mudar("clipes", k, origem="voz")
+
+    feitos = []
     for n, t in enumerate(momentos):
         trabalho.update(texto=f"Montando o clipe {n + 1} de {len(momentos)}", progresso=n / len(momentos))
-        iguais = {k: c for k, c in estado()["clipes"].items()
-                  if c["video"] == nome and c.get("origem", "voz") == "voz" and abs(t - c["gatilho"]) < 2}
-        if not iguais:
-            criar_clipe(video, t, palavras, cfg, total)
-            novos += 1
-        elif caprichar and all(c["situacao"] == "descartado" for c in iguais.values()):
-            for k in iguais:
-                mudar("clipes", k, situacao="revisar", criado=time.time())
-            voltaram += 1
+        feitos.append(montar(t, "voz", palavras))
     if caprichar:
         for t, dito in segunda_escuta(video, total, cfg, cache, momentos):
             if all(abs(t - d[0]) > 3 for d in duvidas):
                 duvidas.append([t, dito])
-    mudar("videos", nome, situacao="pronto", encontrados=len(momentos), novos=novos, voltaram=voltaram,
-          duvidas=sorted(duvidas)[:60])
+        exatos = {normalizar(g) for g in cfg["gatilhos"]}
+        escolhidos = []      # primeiro o que soou igual ao gatilho, depois "clica" e parecidos
+        for t, dito in sorted(duvidas, key=lambda d: (normalizar(d[1]) not in exatos, d[0])):
+            if len(escolhidos) < MAX_DUVIDAS and all(abs(t - x[0]) >= cfg["intervalo_minimo"] for x in escolhidos):
+                escolhidos.append((t, dito))
+        for n, (t, dito) in enumerate(sorted(escolhidos)):
+            trabalho.update(texto=f"Montando o clipe em dúvida {n + 1} de {len(escolhidos)}",
+                            progresso=n / len(escolhidos))
+            montar(t, "duvida", palavras)
+    mudar("videos", nome, situacao="pronto", encontrados=len(momentos), novos=feitos.count("novo"),
+          voltaram=feitos.count("voltou"), duvidas=sorted(duvidas)[:60])
+    if falhas:
+        trabalho["erro"] = f"{len(falhas)} clipe(s) falharam ao montar. {falhas[0]}"
 
 
 def fala_do_clipe(video, inicio, fim):
@@ -957,6 +988,8 @@ def acompanhar(video, terminou):
     finally:
         mudar("videos", nome, situacao="pronto", encontrados=len(feitos), duvidas=duvidas[:60])
         aovivo.update(gravando=False, video="", texto="")
+        if pos:      # com a live encerrada, escuta tudo de novo com calma
+            enfileirar_video(nome)
 
 
 def gravacao_em_andamento():
@@ -1362,12 +1395,12 @@ def trabalhador():
         trabalho.update(texto="", progresso=0)
 
 
-def enfileirar_video(nome, caprichar=False):
+def enfileirar_video(nome, recuperar=False):
     with trava:
         if estado()["videos"].get(nome, {}).get("situacao") in ("fila", "aovivo"):
             return
         mudar("videos", nome, situacao="fila")
-    fila.put(("processar", nome, (caprichar,)))
+    fila.put(("processar", nome, (True, recuperar)))
 
 
 def vigiar_pasta():
@@ -1688,6 +1721,8 @@ class Pagina(BaseHTTPRequestHandler):
                             and c.get("formato") != "tela"]
                 mudar("clipes", chave, situacao="ocupado", legenda=d["legenda"])
                 fila.put(("publicar", chave, (destinos,)))
+            elif rota == "/api/confirmar":
+                mudar("clipes", chave, origem="voz")
             elif rota == "/api/descartar":
                 mudar("clipes", chave, situacao="descartado")
             else:

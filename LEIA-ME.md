@@ -55,7 +55,7 @@ Para mudar os clipes que já estão na lista, clique em **Aplicar nos clipes que
 
 ### Editar um clipe
 
-Em cada clipe, o botão **Editar legenda e zoom** abre o editor:
+Em cada clipe, o botão **Editar** abre o editor, com o corte, a telinha, o texto da postagem e:
 
 - **Legenda:** corrija a palavra direto no campo ou deixe vazio para apagar.
 - **Zoom:** o Clipador aproxima a imagem quando a sua voz sobe bem acima do normal. Você pode mudar o momento, tirar ou adicionar zooms. Para desligar em todos os clipes, use a aba Layout.
@@ -77,6 +77,10 @@ Cada live fica salva inteira na pasta das gravações: cerca de 3,5 GB por hora 
 Quando há uma versão nova no GitHub, a página mostra um aviso com o botão **Atualizar**. Ele testa a versão nova antes de trocar os arquivos e reabre o programa sozinho. Suas configurações, contas, gravações e clipes não são alterados. Durante uma live, o botão fica travado.
 
 A versão anterior fica guardada em `dados/versao_anterior`.
+
+## Palavras que criam um clipe
+
+Por padrão: "clipa", "clipe" e "alguém clipa". Como "clipe" também aparece em conversa, ele ignora frases como "esse clipe", "o clipe" ou "meu clipe". Para mudar as palavras, use a aba Ajustes.
 
 ## Se ele não ouvir o "clipa"
 

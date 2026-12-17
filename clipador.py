@@ -46,7 +46,7 @@ CONFIG_PADRAO = {
     "canal": "",                 # canal da Kick acompanhado ao vivo; vazio desliga
     "pasta_videos": str(RAIZ / "gravacoes"),
     "automatico": True,          # processa sozinho cada gravação nova
-    "gatilhos": ["clipa", "klipa", "clipar"],
+    "gatilhos": ["clipa", "clipe", "alguém clipa"],
     "formato": "vertical",       # vertical (TikTok e Reels), tela (gravação inteira) ou ambos
     "segundos_antes": 40,        # quanto do momento entra no clipe
     "margem_gatilho": 0.3,       # termina este tempo antes de você falar "clipa"
@@ -214,8 +214,11 @@ def transcrever(video, total, cfg):
     return palavras
 
 
-CERTEZA = 0.5
+CERTEZA = 0.6
 FALAS_COMUNS = {"clipe", "clipes", "clips", "clip", "clique", "clica", "clima", "tipa"}
+# "esse clipe ficou bom" é conversa; "clipe!" ou "clipe isso" é pedido
+ANTES_DE_CLIPE = set("o um esse este aquele nesse neste desse deste do no ao pelo meu seu teu nosso cada outro primeiro "
+                     "ultimo proximo melhor video qual que algum nenhum novo bom belo mais de por".split())
 
 
 def achar_gatilhos(palavras, gatilhos, parecidos=False):
@@ -232,6 +235,8 @@ def achar_gatilhos(palavras, gatilhos, parecidos=False):
         return None
     achados = []
     for i in range(len(fala)):
+        if fala[i][1] == "clipe" and i and fala[i][0] - fala[i - 1][0] < 1.5 and fala[i - 1][1] in ANTES_DE_CLIPE:
+            continue
         melhor = None
         for f in frases:
             trecho = fala[i:i + len(f)]
@@ -1591,10 +1596,12 @@ class Pagina(BaseHTTPRequestHandler):
                 if c["situacao"] == "descartado":
                     mudar("clipes", chave, situacao="revisar")
                 return
-            if rota in ("/api/tiktok", "/api/tiktok_site"):
+            if rota in ("/api/tiktok", "/api/tiktok_site", "/api/texto"):
                 if c["situacao"] not in ("revisar", "aprovado"):
                     raise ValueError("Este clipe está sendo processado.")
                 mudar("clipes", chave, legenda=d["titulo"])
+                if rota == "/api/texto":
+                    return
                 if rota == "/api/tiktok_site":
                     return separar_para_site(chave)
                 if c["envios"].get("tiktok", {}).get("ok"):
@@ -1638,6 +1645,9 @@ def main():
         if not (RAIZ / nome).exists():
             gravar(RAIZ / nome, padrao)
     salvo = json.loads((RAIZ / "config.json").read_text(encoding="utf-8"))
+    if not salvo.get("gatilhos_novos"):      # palavras pedidas em dezembro de 2026
+        salvo.update(gatilhos=CONFIG_PADRAO["gatilhos"], gatilhos_novos=True)
+        gravar(RAIZ / "config.json", salvo)
     if "canal" not in salvo:      # veio da primeira versão
         for k in ("modelo", "gpu"):
             salvo.pop(k, None)

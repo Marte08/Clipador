@@ -370,13 +370,14 @@ function tocador(v){
   const foto=t=>`/quadro?video=${encodeURIComponent(v.nome)}&t=${Math.floor(t)}`;
   const video=el("video",{poster:foto(base),playsInline:true,preload:"none"}),tempo=el("span",{className:"tempo"});
   const abrirBt=el("button",{type:"button",className:"abrir",textContent:"Assistir",onclick:()=>ir(base)});
-  const play=el("button",{type:"button",textContent:"Tocar",onclick:()=>alternar()}),som=el("button",{type:"button",textContent:"Sem som",onclick:()=>{video.muted=!video.muted;som.textContent=video.muted?"Com som":"Sem som"}});
+  const play=el("button",{type:"button",textContent:"Tocar",onclick:()=>alternar()}),som=el("button",{type:"button",textContent:"Desligar som",onclick:()=>{video.muted=!video.muted;som.textContent=video.muted?"Ligar som":"Desligar som"}});
   const t={avisa:()=>{},pos:()=>Math.min(v.duracao,base+(carregado?video.currentTime:0)),parar(){video.pause()},
     soltar(){if(!carregado)return;base=t.pos();carregado=false;video.poster=foto(base);video.removeAttribute("src");video.load();abrirBt.hidden=false;pinta()}};
   function pinta(){tempo.textContent=`${relogio(t.pos())} de ${relogio(v.duracao)}`;play.textContent=video.paused?"Tocar":"Pausar";t.avisa(t.pos())}
   function ir(s){if(tocando&&tocando!==t)tocando.soltar();tocando=t;base=Math.max(0,Math.min(v.duracao-1,s));carregado=true;abrirBt.hidden=true;
     video.src=`/assistir?video=${encodeURIComponent(v.nome)}&t=${base.toFixed(1)}`;video.play().catch(()=>{});pinta()}
   const alternar=()=>!carregado?ir(base):video.paused?video.play():video.pause();
+  t.ouvir=s=>{video.muted=false;som.textContent="Desligar som";ir(s);t.n.scrollIntoView({block:"nearest",behavior:"smooth"})};
   t.ir=ir;video.onclick=alternar;video.ontimeupdate=video.onpause=video.onplay=pinta;
   video.onerror=()=>{if(carregado){t.soltar();avisar("O navegador não conseguiu tocar esta gravação. Os clipes dela continuam funcionando.")}};
   t.n=el("div",{className:"monitor"},el("div",{className:"tela"},video,abrirBt),el("div",{className:"controles"},play,
@@ -409,7 +410,7 @@ function linhaLive(v){
       el("button",{className:v.situacao==="pronto"?"":"forte",textContent:v.situacao==="pronto"?"Procurar de novo":"Gerar clipes",disabled:parado,onclick:()=>enviar("/api/processar",{video:v.nome})})));
   const duvidas=v.duvidas?.length&&toca?el("details",{},el("summary",{textContent:`Trechos em dúvida (${v.duvidas.length}): pareceram um pedido de clipe, mas não tive certeza`}),
     el("div",{},...v.duvidas.map(([t,dito])=>{const feito=E.clipes.some(c=>c.video===v.nome&&c.situacao!=="descartado"&&c.inicio<=t&&c.fim>=t-3);
-      return el("div",{className:"duvida"},el("span",{textContent:`${relogio(t)}: “${dito}”`}),el("button",{textContent:"Ouvir",onclick:()=>toca.ir(Math.max(0,t-5))}),
+      return el("div",{className:"duvida"},el("span",{textContent:`${relogio(t)}: “${dito}”`}),el("button",{textContent:"Ouvir",onclick:()=>toca.ouvir(Math.max(0,t-5))}),
         el("button",{textContent:feito?"Clipe criado":"Criar clipe",disabled:feito,onclick:e=>fazendo(e.target,"Criando",()=>enviar("/api/clipar",{video:v.nome,inicio:Math.max(0,t-E.config.segundos_antes),fim:Math.max(3,t-.3),formato:E.config.formato}))}))}))):null;
   const n=el("article",{className:"live"},...[toca?el("div",{className:"linha2"},toca.n,dados):dados,toca?regua(v,[],toca.ir,toca):null,duvidas].filter(Boolean));return n}
 

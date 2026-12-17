@@ -1489,10 +1489,12 @@ class Pagina(BaseHTTPRequestHandler):
             self.enviar({"erro": str(e)}, codigo=500)
 
     def transmitir(self, video, t):
-        """Toca a gravação a partir de t sem converter: só troca a embalagem para uma que o navegador abre."""
+        """Toca a gravação a partir de t. A imagem vai como está; o som é refeito, porque o das gravações da Kick
+        (.ts) não cabe direto no mp4 e sairia mudo."""
         self.close_connection = True
         ff = subprocess.Popen([FFMPEG, "-hide_banner", "-loglevel", "quiet", "-ss", f"{t:.2f}", "-i", str(video),
-                               "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy", "-avoid_negative_ts", "make_zero",
+                               "-map", "0:v:0", "-map", "0:a:0?", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ac", "2",
+                               "-af", "aresample=48000:async=1", "-avoid_negative_ts", "make_zero",
                                "-movflags", "frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "pipe:1"],
                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, creationflags=BAIXA_PRIORIDADE)
         try:

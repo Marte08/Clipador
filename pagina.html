@@ -69,8 +69,9 @@ progress::-webkit-progress-bar{background:var(--campo)}progress::-webkit-progres
 .espia img{width:100%;aspect-ratio:16/9;display:block;background:#000}
 
 /* clipes */
-#clipes{display:grid;justify-content:center;grid-template-columns:repeat(auto-fit,minmax(224px,250px));gap:26px 20px;align-items:start}
-#clipes.deitados{grid-template-columns:repeat(auto-fit,minmax(320px,420px))}
+#aba-clipes{margin-inline:auto}
+#clipes{display:grid;grid-template-columns:repeat(auto-fill,minmax(224px,1fr));gap:26px 20px;align-items:start}
+#clipes.deitados{grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}
 .clipe{min-width:0}
 .midia{position:relative;border-radius:12px;overflow:hidden;background:#000;border:1px solid var(--linha)}
 .midia video{width:100%;display:block;aspect-ratio:9/16;object-fit:contain}
@@ -460,6 +461,8 @@ async function atualizar(){
     const vivos=todos.filter(c=>tipo(c)===filtroAtual);
     $("filtro").replaceChildren(...["vertical","tela"].map(k=>el("label",{},el("input",{type:"radio",name:"filtro",value:k,checked:k===filtroAtual,onchange:()=>{filtroAtual=k;atualizar()}}),`${FORMATOS[k]} (${quantos(k)})`)));
     $("clipes").classList.toggle("deitados",filtroAtual==="tela");
+    // o bloco tem a largura dos clipes: título, filtro e vídeos ficam sempre alinhados
+    const larg=filtroAtual==="tela"?420:260;$("aba-clipes").style.maxWidth=vivos.length?Math.max(520,vivos.length*larg+(vivos.length-1)*20)+"px":"";
     sincronizar($("clipes"),vivos.map(c=>{const s=JSON.stringify([c,E.plataformas]),g=cartoes.get(c.id);if(g?.s===s)return g.n;const n=cartao(c);cartoes.set(c.id,{s,n});return n}));
     $("vazio").hidden=vivos.length>0;const n=todos.filter(c=>c.situacao==="revisar").length;$("conta").hidden=!n;$("conta").textContent=n;
     $("lixo").hidden=!fora.length;$("lixotitulo").textContent=`Descartados (${fora.length})`;

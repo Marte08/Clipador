@@ -80,6 +80,30 @@ progress{width:100%;height:6px;margin-top:8px;accent-color:var(--acao);display:b
 .live{padding:20px 0;border-top:1px solid var(--linha);display:grid;gap:12px}
 .live h3{overflow-wrap:anywhere}
 
+.monitor{display:grid;gap:8px}
+.tela{position:relative;background:#000;border-radius:4px;overflow:hidden;aspect-ratio:16/9}
+.tela video{width:100%;height:100%;display:block;object-fit:contain;cursor:pointer}
+.tela .abrir{position:absolute;left:12px;bottom:12px;background:var(--acao);border-color:var(--acao);color:var(--sobre)}
+.controles{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.controles button{padding:5px 10px;font-size:14px}
+.controles .tempo{margin-left:auto;font-variant-numeric:tabular-nums;font-size:14px}
+.regua .agora{position:absolute;top:0;bottom:0;width:2px;min-width:2px;height:auto;background:var(--texto);border-radius:0;pointer-events:none}
+.espia{position:absolute;bottom:50px;width:200px;transform:translateX(-50%);background:var(--campo);border:1px solid var(--linha);border-radius:4px;pointer-events:none;z-index:3;font-size:13px;text-align:center;overflow:hidden}
+.espia img{width:100%;aspect-ratio:16/9;display:block;background:#000}
+.live .linha2{display:grid;grid-template-columns:minmax(260px,400px) 1fr;gap:22px}
+.live .dados{display:grid;gap:14px;align-content:start}
+#buscamonitor{max-width:860px}
+dialog{background:var(--fundo);color:var(--texto);border:1px solid var(--linha);border-radius:10px;padding:0;width:min(960px,calc(100vw - 24px));max-height:calc(100vh - 24px)}
+dialog::backdrop{background:#061015cc}
+.postar{display:grid;grid-template-columns:minmax(200px,300px) 1fr;gap:26px;padding:24px}
+.postar video{width:100%;max-height:70vh;background:#000;border-radius:6px;position:sticky;top:0}
+.postar form{display:grid;gap:16px;align-content:start;min-width:0}
+.musicas{max-height:240px;overflow:auto;border:1px solid var(--linha);border-radius:6px}
+.musicas label{display:flex;gap:10px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--linha);color:var(--texto);cursor:pointer}
+.musicas label:last-child{border:0}.musicas span{flex:1;min-width:0}.musicas input{width:18px;accent-color:var(--acao)}
+.musicas button{padding:4px 10px;font-size:14px}
+.passos{margin:0;padding-left:22px;display:grid;gap:8px;max-width:75ch}
+code{background:var(--campo);padding:2px 6px;border-radius:4px;overflow-wrap:anywhere}
 #quadro{position:relative;touch-action:none;cursor:crosshair;max-width:820px;user-select:none}
 #quadro img{width:100%;display:block;border-radius:4px;min-height:120px;background:var(--campo)}
 #area{position:absolute;border:3px solid var(--acao);background:#ffc95c2e;pointer-events:none}
@@ -88,7 +112,7 @@ progress{width:100%;height:6px;margin-top:8px;accent-color:var(--acao);display:b
 .grupo:first-of-type{border-top:0;padding-top:0}.grupo>.campos{width:100%}
 details summary{cursor:pointer;color:var(--suave);margin-top:20px}
 .item{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--linha);max-width:640px}
-@media(max-width:760px){.busca,.achado-linha{grid-template-columns:1fr}.dentro{padding-inline:16px}.escolha{flex-wrap:wrap}}
+@media(max-width:760px){.live .linha2,.postar{grid-template-columns:1fr}.postar video{position:static;max-height:40vh}.busca,.achado-linha{grid-template-columns:1fr}.dentro{padding-inline:16px}.escolha{flex-wrap:wrap}}
 </style>
 </head>
 <body>
@@ -120,13 +144,15 @@ details summary{cursor:pointer;color:var(--suave);margin-top:20px}
   </section>
 
   <section id="aba-buscar" hidden>
-    <div class="cabeca"><div><h2>Esqueceu de clipar?</h2><p class="suave">Escreva algo que foi falado na cena, ou o horário. Também dá para clicar na régua.</p></div></div>
+    <div class="cabeca"><div><h2>Esqueceu de clipar?</h2><p class="suave">Escreva algo que foi falado na cena, ou o horário. Se preferir, assista à live aqui e pare no momento certo.</p></div></div>
     <form class="busca" id="formbusca">
       <label>Live<select id="buscalive"></select></label>
       <label>O que procurar<input id="texto" autocomplete="off" placeholder="não acredito que acertei essa, ou 1:23:40"></label>
       <button class="forte" id="procurarcena">Buscar</button>
     </form>
-    <div style="margin:22px 0" id="buscaregua"></div>
+    <div style="margin:22px 0 0" id="buscamonitor"></div>
+    <div style="margin:10px 0 14px" id="buscaregua"></div>
+    <p style="margin-bottom:22px"><button id="daqui">Criar clipe deste momento</button></p>
     <div class="fila" style="margin-bottom:22px"><span class="suave peq">Criar como</span><div class="escolha" id="buscaformato" role="radiogroup" aria-label="Formato do clipe"></div></div>
     <p id="buscamsg" role="status" style="margin-bottom:12px"></p>
     <div id="achados"></div>
@@ -160,10 +186,41 @@ details summary{cursor:pointer;color:var(--suave);margin-top:20px}
       <div class="campos"><label>Seu canal na Kick<input id="canal"></label><label>Pasta das gravações<input id="pasta_videos"></label></div>
       <label><input type="checkbox" id="automatico"> Processar sozinho cada gravação nova</label>
       <button class="forte salvar">Salvar ajustes</button></div>
-    <div class="grupo"><h2>Contas</h2><p id="contas"></p></div>
+    <div class="grupo" id="grupotiktok"><h2>Conta do TikTok</h2><p id="tiktoktexto"></p>
+      <div class="fila"><a class="botao forte" id="tiktokconectar" href="/tiktok/login">Conectar TikTok</a><button id="tiktoksair">Desconectar</button></div>
+      <details id="tiktokguia" style="width:100%"><summary style="margin:0 0 14px">Configurar o aplicativo do TikTok</summary>
+        <ol class="passos"><li>Entre em <a href="https://developers.tiktok.com/apps" target="_blank" rel="noopener" style="color:inherit">developers.tiktok.com/apps</a> com a sua conta e crie um aplicativo para computador (Desktop).</li>
+        <li>Adicione os produtos Login Kit e Content Posting API, e ligue a opção Direct Post.</li>
+        <li>No Login Kit, cadastre este endereço de retorno: <code>http://127.0.0.1:8765/tiktok/callback</code></li>
+        <li>Peça as permissões <code>video.upload</code>, <code>video.publish</code> e, para escolher músicas, <code>discovery.cml.read</code>.</li>
+        <li>Copie a Client key e a Client secret para os campos abaixo e clique em Conectar TikTok.</li></ol>
+        <form class="campos" id="formchaves" style="margin-top:18px;align-items:end"><label>Client key<input id="ck" autocomplete="off"></label><label>Client secret<input id="cs" type="password" autocomplete="off"></label><button>Salvar chaves</button></form>
+        <p class="suave peq" style="margin-top:8px">As chaves ficam só neste computador e não vão para o GitHub.</p></details></div>
+    <div class="grupo"><h2>Conta do Instagram</h2><p id="contas"></p></div>
     <div class="grupo"><h2>Versão</h2><p id="versao"></p><button id="procurar">Procurar atualização</button></div>
   </section>
 </main>
+<dialog id="postar" aria-labelledby="ptitulo"><div class="postar">
+  <div><video id="pvideo" controls playsinline></video></div>
+  <form id="pform">
+    <div class="fila entre"><h2 id="ptitulo">Postar no TikTok</h2><button type="button" class="leve" id="pfechar">Fechar</button></div>
+    <div class="escolha" id="pmodo" role="radiogroup" aria-label="Como postar"></div>
+    <p id="pexplica" class="suave peq"></p>
+    <p id="pconta"></p>
+    <label>Texto da postagem<textarea id="ptexto" rows="3" maxlength="2200"></textarea></label>
+    <div id="pdireto" style="display:grid;gap:16px">
+      <label>Quem pode ver<select id="pquem" style="max-width:320px;display:block"></select></label>
+      <div class="marcas" style="flex-wrap:wrap" id="pinterage"></div>
+      <div style="display:grid;gap:10px"><label>Música da biblioteca do TikTok<select id="pgenero"></select></label>
+        <div id="pmusicas"></div></div>
+      <div style="display:grid;gap:8px"><label><input type="checkbox" id="pcomercial"> Este vídeo divulga uma marca, produto ou serviço</label>
+        <div id="pmarcas" hidden style="padding-left:26px;display:grid;gap:8px"><label><input type="checkbox" id="pmarca"> Sua marca: será identificado como conteúdo promocional</label>
+        <label><input type="checkbox" id="ppago"> Conteúdo de marca: será identificado como parceria paga</label></div></div>
+      <p class="peq suave" id="pconsente"></p>
+    </div>
+    <p id="perro" class="erro" role="alert"></p>
+    <div><button class="forte" id="penviar"></button></div>
+  </form></div></dialog>
 <script>
 const $=id=>document.getElementById(id), FORMATOS={vertical:"TikTok e Reels",tela:"Tela cheia",ambos:"Os dois"};
 let E=null,sessao="",atualizando=false,area=null,iniciou=false,achados=[],cartoes=new Map(),linhas=new Map(),rascunhos={},ultimaBusca="",assin={};
@@ -206,26 +263,55 @@ function cartao(c){
   const baixar=el("a",{className:"botao"+(tela?" forte":""),href:`/clipe/${c.id}.mp4?baixar=1`,textContent:"Baixar"});baixar.setAttribute("download","");
   const outro=el("button",{className:"leve",textContent:tela?"Criar versão para TikTok":"Criar versão em tela cheia",
     onclick:e=>fazendo(e.target,"Criando",()=>enviar("/api/outro_formato",{id:c.id}))});
-  if(c.situacao==="aprovado"){corpo.append(el("p",{className:"ok peq",textContent:"Salvo na pasta aprovados"}),el("div",{className:"fila"},baixar,outro));return caixa}
+  const tiktok=el("button",{textContent:"Postar no TikTok",hidden:!!c.envios.tiktok?.ok,onclick:()=>abrirPostar(c)});
+  if(!tela)tiktok.classList.add("forte");
+  if(c.situacao==="aprovado"){if(!c.envios.tiktok?.ok&&!c.envios.instagram?.ok)corpo.append(el("p",{className:"ok peq",textContent:"Salvo na pasta aprovados"}));corpo.append(el("div",{className:"fila"},baixar,tiktok,outro));return caixa}
   const recortar=el("button",{textContent:"Aplicar novo corte",hidden:true,onclick:async()=>{if(await enviar("/api/ajustar",{id:c.id,...r}))delete rascunhos[c.id]}});
   const mudou=()=>recortar.hidden=r.inicio===c.inicio&&r.fim===c.fim;
   corpo.append(ajusteTempo(r,mudou),recortar);mudou();
-  const destinos=tela?[]:["instagram","tiktok"].filter(p=>E.plataformas[p]);
+  const destinos=tela?[]:["instagram"].filter(p=>E.plataformas[p]);
   if(!tela)corpo.append(el("label",{},"Texto da postagem",el("textarea",{rows:2,value:r.legenda,oninput:e=>r.legenda=e.target.value})));
   if(destinos.length)corpo.append(el("div",{className:"marcas"},...destinos.map(p=>el("label",{},
-    el("input",{type:"checkbox",checked:!c.envios[p]?.ok,disabled:!!c.envios[p]?.ok,value:p}),p==="tiktok"?" TikTok (rascunho)":" Instagram"))));
-  const aprovar=el("button",{className:tela?"":"forte",textContent:destinos.length?"Aprovar e enviar":tela?"Salvar na pasta":"Aprovar",onclick:()=>
+    el("input",{type:"checkbox",checked:!c.envios[p]?.ok,disabled:!!c.envios[p]?.ok,value:p})," Instagram"))));
+  const aprovar=el("button",{className:destinos.length?"forte":"",textContent:destinos.length?"Aprovar e enviar":"Salvar na pasta",onclick:()=>
     enviar("/api/aprovar",{id:c.id,legenda:r.legenda,destinos:[...corpo.querySelectorAll(".marcas input:checked:not(:disabled)")].map(x=>x.value)})});
-  corpo.append(el("div",{className:"fila"},...(tela?[baixar,aprovar]:[aprovar,baixar]),
+  corpo.append(el("div",{className:"fila"},...(tela?[baixar,aprovar,tiktok]:[tiktok,aprovar,baixar]),
     el("button",{className:"leve",textContent:"Descartar",onclick:()=>enviar("/api/descartar",{id:c.id})})),outro);
   return caixa}
 
-function regua(v,extras=[],clicar){
+let tocando=null;
+// assiste à gravação a partir de qualquer ponto; a régua embaixo serve para pular
+function tocador(v){
+  let base=v.duracao*.1,carregado=false;
+  const foto=t=>`/quadro?video=${encodeURIComponent(v.nome)}&t=${Math.floor(t)}`;
+  const video=el("video",{poster:foto(base),playsInline:true,preload:"none"}),tempo=el("span",{className:"tempo"});
+  const abrirBt=el("button",{type:"button",className:"abrir",textContent:"Assistir",onclick:()=>ir(base)});
+  const play=el("button",{type:"button",textContent:"Tocar",onclick:()=>alternar()}),som=el("button",{type:"button",textContent:"Sem som",onclick:()=>{video.muted=!video.muted;som.textContent=video.muted?"Com som":"Sem som"}});
+  const t={avisa:()=>{},pos:()=>Math.min(v.duracao,base+(carregado?video.currentTime:0)),parar(){video.pause()},
+    soltar(){if(!carregado)return;base=t.pos();carregado=false;video.poster=foto(base);video.removeAttribute("src");video.load();abrirBt.hidden=false;pinta()}};
+  function pinta(){tempo.textContent=`${relogio(t.pos())} de ${relogio(v.duracao)}`;play.textContent=video.paused?"Tocar":"Pausar";t.avisa(t.pos())}
+  function ir(s){if(tocando&&tocando!==t)tocando.soltar();tocando=t;base=Math.max(0,Math.min(v.duracao-1,s));carregado=true;abrirBt.hidden=true;
+    video.src=`/assistir?video=${encodeURIComponent(v.nome)}&t=${base.toFixed(1)}`;video.play().catch(()=>{});pinta()}
+  const alternar=()=>!carregado?ir(base):video.paused?video.play():video.pause();
+  t.ir=ir;video.onclick=alternar;video.ontimeupdate=video.onpause=video.onplay=pinta;
+  video.onerror=()=>{if(carregado){t.soltar();avisar("O navegador não conseguiu tocar esta gravação. Os clipes dela continuam funcionando.")}};
+  t.n=el("div",{className:"monitor"},el("div",{className:"tela"},video,abrirBt),el("div",{className:"controles"},play,
+    el("button",{type:"button",textContent:"−10 s",onclick:()=>ir(t.pos()-10)}),el("button",{type:"button",textContent:"+10 s",onclick:()=>ir(t.pos()+10)}),som,
+    el("button",{type:"button",textContent:"Ampliar",onclick:()=>video.requestFullscreen?.()}),tempo));
+  pinta();return t}
+
+function regua(v,extras=[],clicar,toca){
   const d=v.duracao||1,passo=d>7200?1800:d>2400?600:d>600?300:60;
   const n=el("div",{className:"regua"+(clicar?" clicavel":""),style:`--passo:${passo/d*100}%`});
   const marca=(a,b,cls,t)=>n.append(el("i",{className:cls,title:t,style:`left:${a/d*100}%;width:${Math.max(0,(b-a)/d*100)}%`}));
   for(const c of E.clipes)if(c.video===v.nome&&c.situacao!=="descartado")marca(c.inicio,c.fim,"",`Clipe aos ${relogio(c.inicio)}`);
   for(const a of extras)marca(a.inicio,a.fim,"achado",`Resultado aos ${relogio(a.inicio)}`);
+  if(toca){const a=el("i",{className:"agora"});n.append(a);toca.avisa=t=>a.style.left=t/d*100+"%";toca.avisa(toca.pos())}
+  if(clicar){let esp=null,rel;n.onpointerleave=()=>{clearTimeout(rel);esp?.remove();esp=null};
+    n.onpointermove=e=>{if(e.pointerType==="touch")return;const b=n.getBoundingClientRect(),x=Math.min(b.width,Math.max(0,e.clientX-b.left)),t=x/b.width*d;
+      if(!esp){esp=el("div",{className:"espia"},el("img",{alt:""}),el("span"));n.append(esp)}
+      esp.style.left=Math.min(b.width-100,Math.max(100,x))+"px";esp.lastChild.textContent=relogio(t);clearTimeout(rel);
+      rel=setTimeout(()=>{if(esp)esp.firstChild.src=`/quadro?video=${encodeURIComponent(v.nome)}&t=${Math.floor(t/10)*10}`},150)}}
   if(clicar)n.onclick=e=>{const b=n.getBoundingClientRect();clicar((e.clientX-b.left)/b.width*d)};
   return el("div",{},n,el("div",{className:"escala"},el("span",{textContent:"0:00"}),el("span",{textContent:relogio(d/2)}),el("span",{textContent:relogio(d)})))}
 
@@ -233,14 +319,20 @@ const NOMES={novo:"Ainda não processada",antigo:"Ainda não processada",fila:"N
 function linhaLive(v){
   const t=v.situacao==="pronto"?(v.encontrados?`“${E.config.gatilhos[0]}” ouvido ${v.encontrados} ${v.encontrados>1?"vezes":"vez"}`:"Nenhum “"+E.config.gatilhos[0]+"” ouvido"):v.situacao==="baixando"?`Baixando, ${v.mb||0} MB`:NOMES[v.situacao];
   const parado=["fila","aovivo","baixando"].includes(v.situacao);
-  return el("article",{className:"live"},el("div",{className:"fila entre"},el("div",{},el("h3",{textContent:nomeLive(v.nome)}),el("p",{className:"peq suave",textContent:t})),
+  const toca=v.duracao?tocador(v):null;
+  const dados=el("div",{className:"dados"},el("div",{},el("h3",{textContent:nomeLive(v.nome)}),el("p",{className:"peq suave",textContent:`${t}${v.duracao?`. Duração ${relogio(v.duracao)}`:""}`})),
     el("div",{className:"fila"},el("button",{textContent:"Buscar cena",onclick:()=>{$("buscalive").value=v.nome;trocarLive();abrir("buscar");$("texto").focus()}}),
-      el("button",{className:v.situacao==="pronto"?"":"forte",textContent:v.situacao==="pronto"?"Procurar de novo":"Gerar clipes",disabled:parado,onclick:()=>enviar("/api/processar",{video:v.nome})}))),
-    v.duracao?regua(v):null)}
+      el("button",{className:v.situacao==="pronto"?"":"forte",textContent:v.situacao==="pronto"?"Procurar de novo":"Gerar clipes",disabled:parado,onclick:()=>enviar("/api/processar",{video:v.nome})})));
+  const n=el("article",{className:"live"},toca?el("div",{className:"linha2"},toca.n,dados):dados,toca?regua(v,[],toca.ir,toca):null);return n}
 
 const liveBusca=()=>E.videos.find(v=>v.nome===$("buscalive").value);
-function desenharRegua(){const v=liveBusca();$("buscaregua").replaceChildren(...(v?.duracao?[regua(v,achados,t=>{
-  ultimaBusca="";achados=[{inicio:Math.max(0,t-20),fim:Math.min(v.duracao,t+20),trecho:""}];mostrarAchados("Momento escolhido na régua. Ajuste e veja antes de criar.")})]:[]))}
+let monitor=null,monitorDe="";
+function desenharRegua(){const v=liveBusca(),tem=!!v?.duracao;$("daqui").hidden=!tem;
+  if(!tem){monitorDe="";$("buscamonitor").replaceChildren();$("buscaregua").replaceChildren();return}
+  if(monitorDe!==v.nome){if(tocando===monitor)monitor?.soltar();monitorDe=v.nome;monitor=tocador(v);$("buscamonitor").replaceChildren(monitor.n)}
+  $("buscaregua").replaceChildren(regua(v,achados,monitor.ir,monitor))}
+$("daqui").onclick=()=>{const v=liveBusca(),t=monitor.pos();monitor.parar();
+  achados=[{inicio:Math.max(0,t-25),fim:Math.min(v.duracao,t+15),trecho:""}];mostrarAchados("Ajuste o começo e o fim, veja o trecho e crie o clipe.");$("achados").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth"})};
 function trocarLive(){achados=[];mostrarAchados("")}
 function mostrarAchados(msg,erro){
   const v=liveBusca();$("buscamsg").textContent=msg;$("buscamsg").className=erro?"erro":"suave";desenharRegua();
@@ -260,12 +352,12 @@ $("formbusca").onsubmit=async e=>{e.preventDefault();const v=liveBusca(),t=$("te
   achados=[];mostrarAchados("Procurando. A primeira busca em cada live demora um pouco mais.");
   const d=await fazendo($("procurarcena"),"Buscando",()=>enviar("/api/buscar",{video:v.nome,texto:t}));
   if(!d)return mostrarAchados("");achados=d.momentos;
-  mostrarAchados((achados.length?`${achados.length} ${achados.length>1?"momentos encontrados, do mais parecido ao menos parecido.":"momento encontrado."}`:"Nada parecido foi falado nesta live. Tente outras palavras, um horário, ou clique na régua.")+(d.aviso?" "+d.aviso:""))};
+  mostrarAchados((achados.length?`${achados.length} ${achados.length>1?"momentos encontrados, do mais parecido ao menos parecido.":"momento encontrado."}`:"Nada parecido foi falado nesta live. Tente outras palavras, um horário, ou assista à live acima.")+(d.aviso?" "+d.aviso:""))};
 
 function montarEscolha(id,valor){$(id).replaceChildren(...Object.entries(FORMATOS).map(([k,t])=>el("label",{},el("input",{type:"radio",name:id,value:k,checked:k===valor}),t)))}
 const escolhido=id=>$(id).querySelector(":checked").value;
 function abrir(a){for(const b of document.querySelectorAll("nav button")){const s=b.dataset.aba===a;b.setAttribute("aria-selected",s);$("aba-"+b.dataset.aba).hidden=!s}
-  if(a==="ajustes")prepararCam();scrollTo(0,0)}
+  tocando?.soltar();if(a==="ajustes")prepararCam();scrollTo(0,0)}
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>abrir(b.dataset.aba));
 
 function mostrarArea(){$("area").hidden=!area;if(!area)return;const [x,y,w,h]=area;Object.assign($("area").style,{left:x*100+"%",top:y*100+"%",width:w*100+"%",height:h*100+"%"})}
@@ -293,7 +385,7 @@ async function atualizar(){
     $("gatilhos").value=E.config.gatilhos.join(", ");for(const k of ["automatico","legendas"])$(k).checked=E.config[k];
     $("jogo").value=E.config.posicao_jogo;montarEscolha("formatopadrao",E.config.formato);montarEscolha("buscaformato",E.config.formato);
     $("agoraformato").replaceChildren(...Object.entries(FORMATOS).map(([k,n])=>el("option",{value:k,textContent:n})));$("agoraformato").value=E.config.formato;
-    abrir("clipes")}
+    abrir(location.hash==="#ajustes"?"ajustes":"clipes");if(location.hash==="#ajustes"){history.replaceState(null,"","/");$("grupotiktok").scrollIntoView()}}
   const filtro=$("filtro").value;
   if(mudou("clipes",[E.clipes,E.plataformas,filtro])){
     const vivos=E.clipes.filter(c=>c.situacao!=="descartado"&&(!filtro||(c.formato||"vertical")===filtro)),fora=E.clipes.filter(c=>c.situacao==="descartado");
@@ -302,13 +394,68 @@ async function atualizar(){
     $("lixo").hidden=!fora.length;$("lixotitulo").textContent=`Descartados (${fora.length})`;
     $("descartados").replaceChildren(...fora.map(c=>el("div",{className:"item"},el("span",{textContent:`${nomeLive(c.video)}, aos ${relogio(c.inicio)}`}),el("button",{textContent:"Recuperar",onclick:()=>enviar("/api/recuperar",{id:c.id})}))))}
   if(mudou("lives",[E.videos,E.clipes.map(c=>[c.id,c.situacao,c.inicio,c.fim]),E.config.gatilhos])){
-    $("videos").replaceChildren(...E.videos.map(linhaLive));$("semvideo").hidden=E.videos.length>0;desenharRegua()}
+    sincronizar($("videos"),E.videos.map(v=>{const s=JSON.stringify([{...v,mb:v.situacao==="baixando"?v.mb:0,duracao:v.situacao==="aovivo"?Math.floor(v.duracao/300):v.duracao},E.config.gatilhos[0],E.clipes.filter(c=>c.video===v.nome).map(c=>[c.id,c.situacao,c.inicio,c.fim])]),g=linhas.get(v.nome);
+      if(g?.s===s)return g.n;const n=linhaLive(v);linhas.set(v.nome,{s,n});return n}));$("semvideo").hidden=E.videos.length>0;desenharRegua()}
   if(mudou("opcoes",E.videos.map(v=>v.nome))){const a=$("buscalive").value;$("buscalive").replaceChildren(...E.videos.map(v=>el("option",{value:v.nome,textContent:nomeLive(v.nome)})));
     if(E.videos.some(v=>v.nome===a))$("buscalive").value=a;else trocarLive();desenharRegua();prepararCam()}
-  if(mudou("contas",E.plataformas)){const p=E.plataformas,c=$("contas");c.replaceChildren(`Instagram: ${p.instagram?"configurado":"não configurado"}. TikTok: ${p.tiktok?"conectado":"não conectado"}. `);
-    if(p.tiktok_configurado&&!p.tiktok)c.append(el("a",{className:"botao",href:"/tiktok/login",textContent:"Conectar TikTok"}));
-    if(!p.instagram||!p.tiktok_configurado)c.append(el("span",{className:"suave",textContent:"Sem conta, os clipes aprovados ficam na pasta aprovados. O LEIA-ME explica como conectar."}))}
+  if(mudou("contas",E.plataformas)){const p=E.plataformas;
+    $("contas").textContent=p.instagram?"Configurada. Os clipes aprovados podem ser publicados como Reels.":"Não configurada. O LEIA-ME explica como conectar.";
+    $("tiktoktexto").className=p.tiktok_erro?"erro":"";
+    $("tiktoktexto").textContent=p.tiktok_erro||(p.tiktok?(p.tiktok_direto?"Conectada, com postagem direta.":"Conectada só para rascunhos. Para postar direto, desconecte e conecte de novo aceitando a permissão de publicar."):
+      p.tiktok_configurado?"Chaves salvas. Falta entrar na sua conta.":"Não conectada. Sem conectar, você ainda pode postar pelo site do TikTok com um clique em cada clipe.");
+    $("tiktokconectar").hidden=p.tiktok||!p.tiktok_configurado;$("tiktoksair").hidden=!p.tiktok;$("tiktokguia").open=!p.tiktok_configurado}
 }
+
+// ---- conferir e postar no TikTok
+const QUEM={PUBLIC_TO_EVERYONE:"Todos",MUTUAL_FOLLOW_FRIENDS:"Amigos",FOLLOWER_OF_CREATOR:"Seguidores",SELF_ONLY:"Somente eu"};
+const GENEROS={"":"Sem música, só o som do clipe",ALL:"Em alta",POP:"Pop","HIP_HOP/RAP":"Hip hop e rap",ELECTRONIC:"Eletrônica",ROCK:"Rock",METAL:"Metal",LATIN:"Latina","R&B/SOUL":"R&B e soul","ALTERNATIVE/INDIE":"Alternativa e indie"};
+const MODOS={direto:["Postar daqui","O vídeo vai direto para o seu perfil. Enquanto o TikTok não aprovar seu aplicativo na auditoria, isso só funciona com a conta privada e a opção Somente eu. Para postar em público, use uma das outras opções."],rascunho:["Mandar rascunho","O vídeo chega nas notificações do aplicativo do TikTok. Lá você escolhe qualquer som e posta."],site:["Pelo site do TikTok","Abre o site do TikTok e a pasta com o vídeo. O texto já fica copiado: arraste o vídeo, cole o texto, escolha o som e poste."]};
+let postando=null,conta=null;const audio=new Audio();audio.onended=audio.onpause=()=>document.querySelectorAll(".musicas button").forEach(b=>b.textContent="Ouvir");
+const modoPostar=()=>$("pmodo").querySelector(":checked").value;
+async function pedir(rota,d){const r=await fetch(rota,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(d)}),j=await r.json();if(!r.ok)throw Error(j.erro);return j}
+function abrirPostar(c){
+  tocando?.soltar();postando=c;conta=null;$("perro").textContent="";$("pvideo").src=`/clipe/${c.id}.mp4?v=${c.versao}`;$("ptexto").value=rascunhos[c.id]?.legenda??c.legenda;
+  const p=E.plataformas,pode={direto:p.tiktok_direto,rascunho:p.tiktok,site:true},inicial=p.tiktok_direto?"direto":p.tiktok?"rascunho":"site";
+  $("pmodo").replaceChildren(...Object.entries(MODOS).filter(([k])=>pode[k]).map(([k,[n]])=>el("label",{},el("input",{type:"radio",name:"pmodo",value:k,checked:k===inicial,onchange:trocarModo}),n)));
+  for(const i of ["pcomercial","pmarca","ppago"])$(i).checked=false;
+  $("pgenero").replaceChildren(...Object.entries(GENEROS).map(([k,n])=>el("option",{value:k,textContent:n})));$("pmusicas").replaceChildren();$("pquem").replaceChildren();$("pinterage").replaceChildren();
+  trocarModo();$("postar").showModal()}
+async function trocarModo(){const m=modoPostar(),c=postando;$("perro").textContent="";$("pdireto").hidden=m!=="direto";$("pconta").textContent="";
+  $("pexplica").textContent=MODOS[m][1]+(E.plataformas.tiktok?"":" Para ter mais opções, conecte sua conta em Ajustes.");
+  $("penviar").textContent={direto:"Postar no TikTok",rascunho:"Mandar rascunho",site:"Abrir o site do TikTok"}[m];conferir();
+  if(m!=="direto")return;
+  $("pconta").textContent="Consultando sua conta.";
+  try{const x=await pedir("/api/tiktok_conta",{});if(postando!==c)return;conta=x;
+    $("pconta").textContent=`Postando em ${x.creator_nickname} (@${x.creator_username})`;
+    $("pquem").replaceChildren(el("option",{value:"",textContent:"Escolha",disabled:true,selected:true}),...x.privacy_level_options.map(k=>el("option",{value:k,textContent:QUEM[k]||k})));
+    $("pinterage").replaceChildren(...[["comentarios","Permitir comentários","comment_disabled"],["dueto","Permitir dueto","duet_disabled"],["costura","Permitir costura","stitch_disabled"]].map(([k,n,f])=>el("label",{},el("input",{type:"checkbox",value:k,disabled:x[f]})," "+n)))
+    if(c.fim-c.inicio>x.max_video_post_duration_sec)$("perro").textContent=`Sua conta só posta vídeos de até ${x.max_video_post_duration_sec} segundos.`}
+  catch(e){$("pconta").textContent="";$("perro").textContent=e.message}
+  if(modoPostar()!=="direto")$("pconta").textContent="";conferir()}
+function conferir(){const pago=$("ppago").checked&&$("pcomercial").checked,so=[...$("pquem").options].find(o=>o.value==="SELF_ONLY");
+  $("pmarcas").hidden=!$("pcomercial").checked;if(so){so.disabled=pago;if(pago&&so.selected)$("pquem").value=""}
+  $("pconsente").textContent=`Ao postar, você concorda com ${pago?"a Política de conteúdo de marca e ":""}a Confirmação de uso de música do TikTok. O vídeo pode levar alguns minutos para aparecer no seu perfil.`;
+  $("penviar").disabled=modoPostar()==="direto"&&(!conta||!$("pquem").value||$("pcomercial").checked&&!$("pmarca").checked&&!$("ppago").checked)}
+$("pdireto").addEventListener("change",conferir);
+$("pgenero").onchange=async()=>{const g=$("pgenero").value,cx=$("pmusicas");audio.pause();cx.replaceChildren();if(!g)return;
+  cx.append(el("p",{className:"suave peq",textContent:"Buscando músicas."}));
+  try{const {musicas}=await pedir("/api/tiktok_musicas",{genero:g,pais:"US"});if($("pgenero").value!==g)return;
+    cx.replaceChildren(musicas.length?el("div",{className:"musicas"},...musicas.map(m=>el("label",{},el("input",{type:"radio",name:"musica",value:m.id}),el("span",{textContent:m.nome+(m.artista?`, ${m.artista}`:"")}),
+      el("button",{type:"button",textContent:"Ouvir",onclick:e=>{e.preventDefault();const b=e.target,era=b.textContent==="Parar";audio.pause();if(!era){setTimeout(()=>{audio.src=m.ouvir;audio.play().then(()=>b.textContent="Parar").catch(()=>{$("perro").textContent="Não consegui tocar a amostra dessa música."})})}}})))):el("p",{className:"suave peq",textContent:"O TikTok não devolveu músicas desse gênero."}))}
+  catch(e){cx.replaceChildren(el("p",{className:"erro peq",textContent:`${e.message} Para escolher músicas aqui, seu aplicativo precisa da permissão discovery.cml.read aprovada pelo TikTok.`}))}};
+function fecharPostar(){$("postar").close()}
+$("postar").onclose=()=>{audio.pause();postando=null;$("pvideo").pause();$("pvideo").removeAttribute("src");$("pvideo").load()};
+$("pfechar").onclick=fecharPostar;
+$("pform").onsubmit=async e=>{e.preventDefault();const m=modoPostar(),c=postando,titulo=$("ptexto").value,b=$("penviar");$("perro").textContent="";
+  const marcado=k=>!!$("pinterage").querySelector(`[value=${k}]:checked`),com=$("pcomercial").checked;
+  if(m==="site"){window.open("https://www.tiktok.com/tiktokstudio/upload","_blank","noopener");navigator.clipboard?.writeText(titulo).catch(()=>{})}
+  b.disabled=true;
+  try{await pedir(m==="site"?"/api/tiktok_site":"/api/tiktok",{id:c.id,modo:m,titulo,privacidade:$("pquem").value,comentarios:marcado("comentarios"),dueto:marcado("dueto"),costura:marcado("costura"),
+      marca_propria:com&&$("pmarca").checked,conteudo_pago:com&&$("ppago").checked,musica:$("pmusicas").querySelector(":checked")?.value||""});
+    if(rascunhos[c.id])rascunhos[c.id].legenda=titulo;fecharPostar();atualizar()}
+  catch(x){$("perro").textContent=x.message;b.disabled=false}};
+$("formchaves").onsubmit=async e=>{e.preventDefault();if(await enviar("/api/tiktok_chaves",{client_key:$("ck").value,client_secret:$("cs").value}))$("ck").value=$("cs").value=""};
+$("tiktoksair").onclick=()=>enviar("/api/tiktok_sair",{});
 let origem=null;
 const ponto=e=>{const b=$("quadro").getBoundingClientRect();return [Math.min(1,Math.max(0,(e.clientX-b.left)/b.width)),Math.min(1,Math.max(0,(e.clientY-b.top)/b.height))]};
 $("quadro").onpointerdown=e=>{origem=ponto(e);$("quadro").setPointerCapture(e.pointerId)};

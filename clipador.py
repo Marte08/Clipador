@@ -763,6 +763,20 @@ def acompanhar_kick(fluxo, cfg):
 
 # ---------------------------------------------------------------- postagem
 
+EXPLICACOES = {
+    "unaudited_client_can_only_post_to_private_accounts":
+        "seu aplicativo do TikTok ainda não passou pela auditoria. Até lá, sua conta precisa estar privada na hora de "
+        "postar e a visibilidade precisa ser Somente eu. Use o rascunho ou o site do TikTok para postar em público.",
+    "scope_not_authorized": "falta uma permissão. Desconecte e conecte a conta de novo, em Ajustes.",
+    "access_token_invalid": "a conexão venceu. Conecte a conta de novo, em Ajustes.",
+    "spam_risk_too_many_posts": "você chegou ao limite de postagens de hoje.",
+    "spam_risk_too_many_pending_share": "há rascunhos demais esperando no aplicativo. Poste ou apague algum antes.",
+    "spam_risk_user_banned_from_posting": "sua conta está impedida de postar agora.",
+    "reached_active_user_cap": "seu aplicativo chegou ao limite de contas de hoje.",
+    "privacy_level_option_mismatch": "essa visibilidade não está disponível para a sua conta.",
+}
+
+
 def resposta(r, servico):
     try:
         d = r.json()
@@ -770,7 +784,7 @@ def resposta(r, servico):
         raise RuntimeError(f"{servico} respondeu com erro {r.status_code}")
     erro = d.get("error")
     if isinstance(erro, dict) and erro.get("code") not in (None, "ok"):
-        raise RuntimeError(f"{servico}: {erro.get('message') or erro['code']}")
+        raise RuntimeError(f"{servico}: {EXPLICACOES.get(erro['code']) or erro.get('message') or erro['code']}")
     if isinstance(erro, str) and erro:
         raise RuntimeError(f"{servico}: {d.get('error_description') or erro}")
     if not r.ok:
@@ -807,22 +821,89 @@ def salvar_token_tiktok(campos):
     d = resposta(requests.post(f"{TIKTOK}/oauth/token/", timeout=60, data={
         "client_key": c["client_key"], "client_secret": c["client_secret"], **campos}), "TikTok")
     gravar(DADOS / "tiktok_token.json", {"acesso": d["access_token"], "renovacao": d["refresh_token"],
-                                         "vence": time.time() + d["expires_in"] - 300})
+                                         "vence": time.time() + d["expires_in"] - 300,
+                                         "escopos": d.get("scope", "")})
     return d["access_token"]
 
 
-def postar_tiktok(arquivo, _legenda):
-    """Envia como rascunho; você finaliza a postagem no aplicativo do TikTok."""
-    t = json.loads((DADOS / "tiktok_token.json").read_text(encoding="utf-8"))
-    acesso = t["acesso"] if time.time() < t["vence"] else \
-        salvar_token_tiktok({"grant_type": "refresh_token", "refresh_token": t["renovacao"]})
-    auth = {"Authorization": f"Bearer {acesso}"}
+def acesso_tiktok():
+    arq = DADOS / "tiktok_token.json"
+    if not arq.exists():
+        raise RuntimeError("Conecte sua conta do TikTok em Ajustes.")
+    with trava:      # duas renovações ao mesmo tempo invalidariam uma à outra
+        t = json.loads(arq.read_text(encoding="utf-8"))
+        if time.time() < t["vence"]:
+            return t["acesso"]
+        return salvar_token_tiktok({"grant_type": "refresh_token", "refresh_token": t["renovacao"]})
+
+
+def conta_tiktok():
+    """Nome da conta e o que ela pode escolher ao postar. O TikTok pede essa consulta antes de cada postagem."""
+    return resposta(requests.post(f"{TIKTOK}/post/publish/creator_info/query/", timeout=60, headers={
+        "Authorization": f"Bearer {acesso_tiktok()}", "Content-Type": "application/json; charset=UTF-8"}),
+        "TikTok")["data"]
+
+
+_app_tiktok = {"acesso": "", "vence": 0}
+
+
+def musicas_tiktok(genero, pais):
+    """Músicas em alta da biblioteca comercial do TikTok, liberadas para postagens."""
+    if time.time() > _app_tiktok["vence"]:
+        c = credenciais()["tiktok"]
+        d = resposta(requests.post(f"{TIKTOK}/oauth/token/", timeout=60, data={
+            "client_key": c["client_key"], "client_secret": c["client_secret"],
+            "grant_type": "client_credentials"}), "TikTok")
+        _app_tiktok.update(acesso=d["access_token"], vence=time.time() + d["expires_in"] - 300)
+    d = resposta(requests.get(f"{TIKTOK}/discovery/cml/trending_list/", timeout=60, headers={
+        "Authorization": f"Bearer {_app_tiktok['acesso']}"},
+        params={"genre": genero, "country_code": pais, "date_range": "7DAY"}), "TikTok")
+    d = d.get("data", d)
+    lista = d if isinstance(d, list) else next((v for v in d.values() if isinstance(v, list)), [])
+    musicas = []
+    for m in lista:
+        trecho = m.get("trending_song_clip") or {}
+        if str(trecho.get("song_clip_id", "-1")) in ("-1", ""):
+            trecho = m.get("full_duration_song_clip") or {}
+        if str(trecho.get("song_clip_id", "-1")) not in ("-1", ""):
+            musicas.append({"id": str(trecho["song_clip_id"]), "ouvir": trecho.get("preview_url", ""),
+                            "nome": m.get("commercial_music_name") or m.get("name") or "Sem nome",
+                            "artista": m.get("artist") or ""})
+    return musicas
+
+
+def conferir_postagem(o, duracao_clipe):
+    """Regras do TikTok para postagem direta, conferidas de novo antes de enviar."""
+    conta = conta_tiktok()
+    if o["privacidade"] not in conta["privacy_level_options"]:
+        raise ValueError("Escolha quem pode ver o vídeo.")
+    if o["conteudo_pago"] and o["privacidade"] == "SELF_ONLY":
+        raise ValueError("Conteúdo pago por uma marca não pode ficar como Somente eu.")
+    if duracao_clipe > conta.get("max_video_post_duration_sec", 600):
+        raise ValueError(f"Sua conta só posta vídeos de até {conta['max_video_post_duration_sec']} segundos.")
+    info = {"title": o["titulo"][:2200], "privacy_level": o["privacidade"],
+            "disable_comment": not o["comentarios"] or conta.get("comment_disabled", False),
+            "disable_duet": not o["dueto"] or conta.get("duet_disabled", False),
+            "disable_stitch": not o["costura"] or conta.get("stitch_disabled", False),
+            "brand_content_toggle": bool(o["conteudo_pago"]), "brand_organic_toggle": bool(o["marca_propria"])}
+    if o.get("musica"):
+        info["music_sound_info"] = {"music_sound_id": str(o["musica"])}
+    return info
+
+
+def postar_tiktok(arquivo, opcoes):
+    """Posta direto, ou manda como rascunho para terminar no aplicativo."""
+    direto = opcoes["modo"] == "direto"
+    auth = {"Authorization": f"Bearer {acesso_tiktok()}"}
     tamanho = arquivo.stat().st_size
     parte = tamanho if tamanho <= 64_000_000 else 10_000_000
     partes = tamanho // parte
-    d = resposta(requests.post(f"{TIKTOK}/post/publish/inbox/video/init/", headers=auth, timeout=60, json={
-        "source_info": {"source": "FILE_UPLOAD", "video_size": tamanho, "chunk_size": parte,
-                        "total_chunk_count": partes}}), "TikTok")["data"]
+    pedido = {"source_info": {"source": "FILE_UPLOAD", "video_size": tamanho, "chunk_size": parte,
+                              "total_chunk_count": partes}}
+    if direto:
+        pedido["post_info"] = conferir_postagem(opcoes, duracao(arquivo))
+    d = resposta(requests.post(f"{TIKTOK}/post/publish/{'' if direto else 'inbox/'}video/init/", headers=auth,
+                               timeout=60, json=pedido), "TikTok")["data"]
     with arquivo.open("rb") as f:
         for i in range(partes):
             dados = f.read() if i == partes - 1 else f.read(parte)
@@ -831,21 +912,51 @@ def postar_tiktok(arquivo, _legenda):
                 "Content-Range": f"bytes {i * parte}-{i * parte + len(dados) - 1}/{tamanho}"})
             if r.status_code not in (200, 201, 206):
                 raise RuntimeError(f"TikTok não aceitou o envio (erro {r.status_code})")
-    for _ in range(24):
-        s = resposta(requests.post(f"{TIKTOK}/post/publish/status/fetch/", headers=auth, timeout=60,
-                                   json={"publish_id": d["publish_id"]}), "TikTok")["data"]
-        if s["status"] in ("SEND_TO_USER_INBOX", "PUBLISH_COMPLETE"):
-            return "Rascunho no TikTok: abra a notificação no app para postar"
-        if s["status"] == "FAILED":
+    for _ in range(36):
+        try:
+            s = requests.post(f"{TIKTOK}/post/publish/status/fetch/", headers=auth, timeout=60,
+                              json={"publish_id": d["publish_id"]}).json().get("data", {})
+        except (requests.RequestException, ValueError):
+            s = {}      # o vídeo já foi enviado: falhar aqui faria você postar duas vezes
+        if s.get("status") == "PUBLISH_COMPLETE":
+            return "Postado no TikTok"
+        if s.get("status") == "SEND_TO_USER_INBOX":
+            return "Rascunho no TikTok: abra a notificação no aplicativo para terminar"
+        if s.get("status") == "FAILED":
             raise RuntimeError(f"TikTok recusou o vídeo: {s.get('fail_reason', '')}")
         time.sleep(5)
-    return "Enviado ao TikTok, ainda em processamento: confira as notificações do app"
+    return "Enviado ao TikTok, ainda em processamento. Confira no aplicativo antes de postar de novo"
+
+
+def publicar_tiktok(chave, opcoes, voltar):
+    """voltar é a situação do clipe antes do envio."""
+    trabalho.update(texto="Enviando para o TikTok", progresso=0.5)
+    try:
+        envio = {"ok": True, "msg": postar_tiktok(CLIPES / f"{chave}.mp4", opcoes)}
+    except Exception as e:
+        traceback.print_exc()
+        envio = {"ok": False, "msg": str(e)}
+    with trava:
+        envios = {**estado()["clipes"][chave]["envios"], "tiktok": envio}
+        mudar("clipes", chave, envios=envios, situacao="aprovado" if envio["ok"] else voltar)
+
+
+def separar_para_site(chave):
+    """Deixa o vídeo pronto para arrastar para o site do TikTok."""
+    c = estado()["clipes"][chave]
+    alvo = APROVADOS / f"{nome_do_arquivo(chave, c)}.mp4"
+    shutil.copy2(CLIPES / f"{chave}.mp4", alvo)
+    if os.name == "nt":
+        subprocess.Popen(f'explorer /select,"{alvo}"')
+    return {"arquivo": alvo.name}
 
 
 def plataformas():
     c = credenciais()
     return {"instagram": bool(c["instagram"]["token"] and c["instagram"]["id_da_conta"]),
             "tiktok": (DADOS / "tiktok_token.json").exists(),
+            "tiktok_direto": "video.publish" in ler(DADOS / "tiktok_token.json", {"escopos": ""})["escopos"],
+            "tiktok_erro": Pagina.erro_login,
             "tiktok_configurado": bool(c["tiktok"]["client_key"] and c["tiktok"]["client_secret"])}
 
 
@@ -868,7 +979,7 @@ def publicar(chave, destinos):
             continue
         trabalho.update(texto=f"Enviando para o {d.capitalize()}", progresso=0.5)
         try:
-            msg = {"instagram": postar_instagram, "tiktok": postar_tiktok}[d](arquivo, c["legenda"])
+            msg = {"instagram": postar_instagram}[d](arquivo, c["legenda"])
             envios[d] = {"ok": True, "msg": msg}
         except Exception as e:
             envios[d] = {"ok": False, "msg": str(e)}
@@ -990,7 +1101,8 @@ def trabalhador():
         tipo, chave, args = fila.get()
         trabalho.update(texto="Começando", progresso=0, erro="")
         try:
-            {"processar": processar, "ajustar": ajustar, "publicar": publicar}[tipo](chave, *args)
+            {"processar": processar, "ajustar": ajustar, "publicar": publicar,
+             "tiktok": publicar_tiktok}[tipo](chave, *args)
         except Exception as e:
             traceback.print_exc()
             trabalho["erro"] = str(e)
@@ -1037,6 +1149,7 @@ def vigiar_pasta():
 class Pagina(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     pkce = {}
+    erro_login = ""
 
     def log_message(self, *_):
         pass
@@ -1047,7 +1160,8 @@ class Pagina(BaseHTTPRequestHandler):
         self.send_response(codigo)
         self.send_header("Content-Type", tipo + ("; charset=utf-8" if "text" in tipo else ""))
         self.send_header("Content-Length", str(len(corpo)))
-        self.send_header("Cache-Control", "no-store")
+        if "Cache-Control" not in (extra or {}):
+            self.send_header("Cache-Control", "no-store")
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.end_headers()
@@ -1080,7 +1194,8 @@ class Pagina(BaseHTTPRequestHandler):
                 video = listar_videos()[q["video"]]
                 t = float(q["t"]) if "t" in q else duracao(video) * min(0.99, max(0, float(q.get("pos", 0.5))))
                 self.enviar(rodar_ffmpeg(["-ss", str(t), "-i", str(video), "-frames:v", "1", "-vf", f"scale={640 if 't' in q else 1280}:-2",
-                                          "-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "4", "-"]), "image/jpeg")
+                                          "-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "4", "-"]), "image/jpeg",
+                            extra={"Cache-Control": "private, max-age=86400"})
             elif m := re.fullmatch(r"/clipe/([0-9a-f]{12})\.mp4", u.path):
                 nome = nome_do_arquivo(m[1], estado()["clipes"][m[1]]) if "baixar" in q else None
                 self.enviar_video(CLIPES / f"{m[1]}.mp4", nome)
@@ -1096,17 +1211,22 @@ class Pagina(BaseHTTPRequestHandler):
                 self.enviar("", codigo=302, extra={"Location": "https://www.tiktok.com/v2/auth/authorize/?" +
                             urllib.parse.urlencode({
                                 "client_key": credenciais()["tiktok"]["client_key"], "response_type": "code",
-                                "scope": "user.info.basic,video.upload", "redirect_uri": REDIRECT, "state": est,
+                                "scope": "user.info.basic,video.upload,video.publish", "redirect_uri": REDIRECT, "state": est,
                                 "code_challenge": hashlib.sha256(verif.encode()).hexdigest(),
                                 "code_challenge_method": "S256"})})
             elif u.path == "/tiktok/callback":
-                esperado = Pagina.pkce.get("estado")
-                if not esperado or q.get("state") != esperado or "code" not in q:
-                    raise RuntimeError("O login do TikTok não foi concluído. " + q.get("error_description", ""))
-                salvar_token_tiktok({"grant_type": "authorization_code", "code": q["code"], "redirect_uri": REDIRECT,
-                                     "code_verifier": Pagina.pkce["verificador"]})
-                Pagina.pkce = {}
-                self.enviar("", codigo=302, extra={"Location": "/"})
+                esperado, verif = Pagina.pkce.get("estado"), Pagina.pkce.get("verificador")
+                Pagina.pkce, Pagina.erro_login = {}, ""
+                try:
+                    if not esperado or q.get("state") != esperado or "code" not in q:
+                        raise RuntimeError(q.get("error_description") or q.get("error") or "Tente conectar de novo.")
+                    salvar_token_tiktok({"grant_type": "authorization_code", "code": q["code"],
+                                         "redirect_uri": REDIRECT, "code_verifier": verif})
+                except Exception as e:
+                    Pagina.erro_login = f"O login do TikTok não foi concluído. {e}"
+                self.enviar("", codigo=302, extra={"Location": "/#ajustes"})
+            elif u.path == "/assistir":
+                self.transmitir(listar_videos()[q["video"]], max(0, float(q.get("t", 0))))
             else:
                 self.enviar({"erro": "Não encontrado"}, codigo=404)
         except (BrokenPipeError, ConnectionError):
@@ -1114,6 +1234,26 @@ class Pagina(BaseHTTPRequestHandler):
         except Exception as e:
             traceback.print_exc()
             self.enviar({"erro": str(e)}, codigo=500)
+
+    def transmitir(self, video, t):
+        """Toca a gravação a partir de t sem converter: só troca a embalagem para uma que o navegador abre."""
+        self.close_connection = True
+        ff = subprocess.Popen([FFMPEG, "-hide_banner", "-loglevel", "quiet", "-ss", f"{t:.2f}", "-i", str(video),
+                               "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy", "-avoid_negative_ts", "make_zero",
+                               "-movflags", "frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "pipe:1"],
+                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, creationflags=BAIXA_PRIORIDADE)
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "video/mp4")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            while dados := ff.stdout.read(1 << 16):
+                self.wfile.write(dados)
+        finally:      # o navegador trocou de ponto ou fechou a página
+            ff.kill()
+            ff.stdout.close()
+            ff.wait()
 
     def enviar_video(self, arquivo, baixar_como=None):
         tamanho = arquivo.stat().st_size
@@ -1189,6 +1329,29 @@ class Pagina(BaseHTTPRequestHandler):
             threading.Thread(target=baixar_gravacao, args=(f"https://kick.com/{m[1]}/videos/{m[2]}",),
                              daemon=True).start()
             return
+        if rota == "/api/tiktok_chaves":
+            chaves = {k: str(d[k]).strip() for k in ("client_key", "client_secret")}
+            if not all(chaves.values()):
+                raise ValueError("Preencha a Client key e a Client secret.")
+            with trava:
+                gravar(RAIZ / "credenciais.json", {**credenciais(), "tiktok": chaves})
+                (DADOS / "tiktok_token.json").unlink(missing_ok=True)
+            _app_tiktok["vence"], Pagina.erro_login = 0, ""
+            return
+        if rota == "/api/tiktok_sair":
+            c, arq = credenciais()["tiktok"], DADOS / "tiktok_token.json"
+            if arq.exists():
+                acesso = json.loads(arq.read_text(encoding="utf-8"))["acesso"]
+                arq.unlink()
+                try:
+                    requests.post(f"{TIKTOK}/oauth/revoke/", data={**c, "token": acesso}, timeout=20)
+                except requests.RequestException:
+                    pass
+            return
+        if rota == "/api/tiktok_conta":
+            return conta_tiktok()
+        if rota == "/api/tiktok_musicas":
+            return {"musicas": musicas_tiktok(d["genero"], d["pais"])}
         if rota in ("/api/buscar", "/api/clipar"):
             video = listar_videos().get(d["video"])
             if not video:
@@ -1212,6 +1375,19 @@ class Pagina(BaseHTTPRequestHandler):
                 if c["situacao"] == "descartado":
                     mudar("clipes", chave, situacao="revisar")
                 return
+            if rota in ("/api/tiktok", "/api/tiktok_site"):
+                if c["situacao"] not in ("revisar", "aprovado"):
+                    raise ValueError("Este clipe está sendo processado.")
+                mudar("clipes", chave, legenda=d["titulo"])
+                if rota == "/api/tiktok_site":
+                    return separar_para_site(chave)
+                if c["envios"].get("tiktok", {}).get("ok"):
+                    raise ValueError("Este clipe já foi enviado ao TikTok.")
+                if d["modo"] not in ("direto", "rascunho"):
+                    raise ValueError("Escolha como enviar.")
+                mudar("clipes", chave, situacao="ocupado")
+                fila.put(("tiktok", chave, (d, c["situacao"])))
+                return
             if c["situacao"] != "revisar":
                 raise ValueError("Este clipe já está sendo processado ou já foi aprovado.")
             if rota == "/api/ajustar":
@@ -1224,7 +1400,7 @@ class Pagina(BaseHTTPRequestHandler):
                 fila.put(("ajustar", chave, (a, b)))
             elif rota == "/api/aprovar":
                 prontas = plataformas()
-                destinos = [x for x in d["destinos"] if x in ("instagram", "tiktok") and prontas[x]
+                destinos = [x for x in d["destinos"] if x == "instagram" and prontas[x]
                             and c.get("formato") != "tela"]
                 mudar("clipes", chave, situacao="ocupado", legenda=d["legenda"])
                 fila.put(("publicar", chave, (destinos,)))

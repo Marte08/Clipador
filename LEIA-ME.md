@@ -49,7 +49,7 @@ Na aba Ajustes você escolhe qual sai quando fala "clipa", ou os dois. Em cada c
 
 ### Buscar cena
 
-Esqueceu de falar "clipa"? Na aba **Buscar cena**, escolha a live e escreva algo que foi falado na cena, ou o horário dela (1:23:40). Também dá para clicar na régua da live. Veja o trecho, ajuste o começo e o fim e clique em **Criar clipe**.
+Esqueceu de falar "clipa"? Na aba **Buscar cena**, escolha a live e escreva algo que foi falado na cena, ou o horário dela (1:23:40). Também dá para assistir à live ali mesmo, pular pela régua e clicar em **Criar clipe deste momento**. Veja o trecho, ajuste o começo e o fim e clique em **Criar clipe**.
 
 A busca usa o que foi **falado**, não o que aparece na imagem. Na primeira busca, o programa baixa um modelo pequeno (cerca de 220 MB). A busca por fala só funciona em lives que já foram ouvidas.
 
@@ -89,13 +89,17 @@ Os dados das contas ficam no arquivo `credenciais.json`, no seu PC. **Não envie
 3. Gere um token com as permissões `instagram_basic`, `instagram_content_publish`, `pages_show_list` e `pages_read_engagement`, e troque-o por um de longa duração. Ele vence, e aí é preciso gerar outro.
 4. Preencha `id_da_conta` (o ID da conta profissional do Instagram, não o @) e `token`.
 
-### TikTok: envia como rascunho
+### TikTok
 
-1. Em developers.tiktok.com, crie um aplicativo do tipo Desktop e adicione Login Kit e Content Posting API.
-2. Peça o escopo `video.upload`.
-3. Cadastre este endereço de retorno: `http://127.0.0.1:8765/tiktok/callback`
-4. Preencha `client_key` e `client_secret`, reabra o Clipador e clique em **Conectar TikTok**.
+Cada clipe tem o botão **Postar no TikTok**, que abre uma tela para conferir o vídeo e o texto. Há três formas de postar:
 
-O vídeo chega como notificação no aplicativo do TikTok. Você toca nela, coloca o texto e publica. O texto escrito no Clipador não vai junto no rascunho: copie do `.txt` na pasta `aprovados`.
+- **Pelo site do TikTok:** funciona sem configurar nada. O Clipador abre o site do TikTok e a pasta com o vídeo, e copia o texto. Você arrasta o vídeo, cola o texto, escolhe o som e posta.
+- **Mandar rascunho:** o vídeo chega nas notificações do aplicativo do TikTok, onde você escolhe o som e posta. O texto não vai junto.
+- **Postar daqui:** vai direto para o perfil, com texto, visibilidade e música da biblioteca comercial do TikTok.
 
-O TikTok pode exigir a aprovação do seu aplicativo antes de liberar o envio.
+As duas últimas precisam da conta conectada. Em **Ajustes > Conta do TikTok** há o passo a passo para criar o aplicativo em developers.tiktok.com e colar as chaves.
+
+Limites do próprio TikTok:
+
+- Enquanto o seu aplicativo não passar pela auditoria, "Postar daqui" só funciona com a conta privada e a visibilidade "Somente eu". O TikTok informa que não aprova ferramentas feitas só para a própria conta.
+- Escolher música dentro do Clipador exige a permissão `discovery.cml.read`, que o TikTok aprova à parte.

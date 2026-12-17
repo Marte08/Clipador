@@ -482,7 +482,12 @@ def renderizar(video, inicio, fim, palavras, cfg, destino, formato="vertical", u
     with av.open(str(video)) as c:
         taxa = min(60, round(float(c.streams.video[0].average_rate or 30)) or 30)
         tem_som = bool(c.streams.audio)
-    filtro = f"[0:v]fps={taxa},settb=1/{taxa},setpts=PTS-STARTPTS,"
+    # imagem e som cortados pelo relógio da gravação, com folga antes. Alinhar cada um pelo próprio começo
+    # deixava o som até um segundo fora da imagem, conforme o ponto do corte
+    base = max(0, inicio - 8)
+    corte = f"start={inicio - base:.3f}:end={fim - base:.3f}"
+    filtro = (f"[0:v]fps={taxa}:start_time=0,settb=1/{taxa},trim={corte},"
+              f"setpts=PTS-{inicio - base:.3f}/TB,")
     if formato == "tela":
         filtro += ("scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:-1:-1,setsar=1" +
                    aproximar(zooms, inicio, fim, 0.15, "1920x1080", taxa) + ",format=yuv420p")
@@ -492,9 +497,10 @@ def renderizar(video, inicio, fim, palavras, cfg, destino, formato="vertical", u
         if cfg["legendas"] and criar_legenda(palavras, inicio, fim, temporarios[0]):
             filtro += f",ass={nome_ass}"
     abertura, final = telas_do_clipe(cfg, formato, usar_telas)
-    entradas = ["-ss", f"{inicio:.2f}", "-t", f"{fim - inicio:.2f}", "-i", str(video.resolve())]
+    entradas = ["-ss", f"{base:.3f}", "-t", f"{fim - base + 0.5:.3f}", "-i", str(video.resolve())]
     filtro += f",fps={taxa},settb=1/{taxa},setpts=PTS-STARTPTS[v1]"
-    som = "[0:a:0]aresample=48000:async=1:first_pts=0,asetpts=PTS-STARTPTS" if tem_som else \
+    som = (f"[0:a:0]aresample=48000:async=1:first_pts=0,apad,atrim={corte},"
+           f"asetpts=PTS-{inicio - base:.3f}/TB") if tem_som else \
         f"anullsrc=r=48000:cl=stereo,atrim=0:{fim - inicio:.2f}"
     filtro += f";{som},aformat=sample_fmts=fltp:channel_layouts=stereo[a1]"
     partes = []

@@ -177,10 +177,10 @@ code{background:var(--campo);padding:2px 6px;border-radius:4px;overflow-wrap:any
   <div class="faixa" id="trabalho" role="status" hidden><p id="ttexto"></p><progress id="tbarra" max="1"></progress></div>
 
   <section id="aba-clipes">
-    <div class="cabeca"><h2>Clipes</h2><div class="escolha" id="filtro" role="radiogroup" aria-label="Mostrar"></div></div>
+    <div class="cabeca"><h2>Clipes</h2><div class="fila"><button id="limpar">Descartar todos</button><div class="escolha" id="filtro" role="radiogroup" aria-label="Mostrar"></div></div></div>
     <div id="vazio" class="vazio"><p>Nenhum clipe por aqui ainda. Fale “<span class="palavra"></span>” na live ou procure um momento que já passou.</p><button id="irbuscar">Buscar cena</button></div>
     <div id="clipes"></div>
-    <details id="lixo" hidden><summary id="lixotitulo"></summary><div id="descartados"></div></details>
+    <details id="lixo" hidden><summary id="lixotitulo"></summary><button id="voltar" style="margin:14px 0 6px">Recuperar todos</button><div id="descartados"></div></details>
   </section>
 
   <section id="aba-buscar" hidden>
@@ -324,6 +324,8 @@ function menu(itens){const d=el("details",{className:"menu"},el("summary",{textC
   d.addEventListener("click",e=>{if(e.target.closest("div button,div a"))d.open=false});return d}
 document.addEventListener("click",e=>document.querySelectorAll(".menu[open]").forEach(m=>m.contains(e.target)||(m.open=false)));
 document.addEventListener("keydown",e=>{if(e.key==="Escape")document.querySelectorAll(".menu[open]").forEach(m=>{m.open=false;m.firstChild.focus()})});
+let emRevisao=[],noLixo=[],armado=0;
+function desarmar(){clearTimeout(armado);armado=0;$("limpar").textContent="Descartar todos";$("limpar").classList.remove("forte")}
 function cartao(c){
   const tela=c.formato==="tela",revisar=c.situacao==="revisar",corpo=el("div",{className:"corpo"},el("div",{},el("h3",{className:"uma",textContent:`Clipe aos ${relogio(c.inicio)}`}),
     el("p",{className:"peq suave uma",title:`${nomeLive(c.video)}${c.ouvido?`. Ouvi “${c.ouvido}”`:""}`,textContent:c.ouvido?`Ouvi “${c.ouvido}”`:nomeLive(c.video)})));
@@ -464,6 +466,7 @@ async function atualizar(){
     // o bloco tem a largura dos clipes: título, filtro e vídeos ficam sempre alinhados
     const larg=filtroAtual==="tela"?420:260;$("aba-clipes").style.maxWidth=vivos.length?Math.max(520,vivos.length*larg+(vivos.length-1)*20)+"px":"";
     sincronizar($("clipes"),vivos.map(c=>{const s=JSON.stringify([c,E.plataformas]),g=cartoes.get(c.id);if(g?.s===s)return g.n;const n=cartao(c);cartoes.set(c.id,{s,n});return n}));
+    emRevisao=vivos.filter(c=>c.situacao==="revisar").map(c=>c.id);noLixo=fora.map(c=>c.id);$("limpar").hidden=emRevisao.length<2;$("voltar").hidden=fora.length<2;desarmar();
     $("vazio").hidden=vivos.length>0;const n=todos.filter(c=>c.situacao==="revisar").length;$("conta").hidden=!n;$("conta").textContent=n;
     $("lixo").hidden=!fora.length;$("lixotitulo").textContent=`Descartados (${fora.length})`;
     $("descartados").replaceChildren(...fora.map(c=>el("div",{className:"item"},el("span",{textContent:`${nomeLive(c.video)}, aos ${relogio(c.inicio)}`}),el("button",{textContent:"Recuperar",onclick:()=>enviar("/api/recuperar",{id:c.id})}))))}
@@ -577,7 +580,10 @@ const ponto=e=>{const b=$("quadro").getBoundingClientRect();return [Math.min(1,M
 $("quadro").onpointerdown=e=>{origem=ponto(e);$("quadro").setPointerCapture(e.pointerId)};
 $("quadro").onpointermove=e=>{if(!origem)return;const p=ponto(e);area=[Math.min(p[0],origem[0]),Math.min(p[1],origem[1]),Math.abs(p[0]-origem[0]),Math.abs(p[1]-origem[1])];mostrarArea()};
 $("quadro").onpointerup=()=>origem=null;
-$("pos").onchange=carregarQuadro;$("irbuscar").onclick=()=>abrir("buscar");
+$("pos").onchange=carregarQuadro;$("limpar").onclick=async()=>{if(!armado){$("limpar").textContent=`Confirmar: descartar ${emRevisao.length}`;$("limpar").classList.add("forte");armado=setTimeout(desarmar,5000);return}
+  const ids=[...emRevisao];desarmar();await enviar("/api/descartar_todos",{ids})};
+$("voltar").onclick=()=>enviar("/api/recuperar_todos",{ids:noLixo});
+$("irbuscar").onclick=()=>abrir("buscar");
 function salvo(b,ok){if(!ok)return;const t=b.textContent;b.textContent="Salvo";setTimeout(()=>b.textContent=t,1500)}
 $("salvarcam").onclick=async e=>{const b=e.target;salvo(b,await enviar("/api/config",{webcam:area,posicao_jogo:+$("jogo").value}))};
 document.querySelectorAll(".salvar").forEach(b=>b.onclick=async()=>salvo(b,await enviar("/api/config",{

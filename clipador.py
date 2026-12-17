@@ -1570,6 +1570,16 @@ class Pagina(BaseHTTPRequestHandler):
             return criar_da_pagina(video, float(d["inicio"]), float(d["fim"]), d["formato"])
         if rota == "/api/clipar_agora":
             return clipar_agora(d["formato"])
+        if rota in ("/api/descartar_todos", "/api/recuperar_todos"):
+            de, para = ("revisar", "descartado") if rota == "/api/descartar_todos" else ("descartado", "revisar")
+            with trava:
+                e, quantos = estado(), 0
+                for k in d["ids"]:      # só os que estavam na tela: um clipe que acabou de chegar não some junto
+                    if e["clipes"].get(k, {}).get("situacao") == de:
+                        e["clipes"][k]["situacao"] = para
+                        quantos += 1
+                gravar(DADOS / "estado.json", e)
+            return {"quantos": quantos}
         if rota == "/api/aplicar_layout":
             videos, quantos = listar_videos(), 0
             with trava:

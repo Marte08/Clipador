@@ -55,6 +55,7 @@ CONFIG_PADRAO = {
     "posicao_jogo": 0.5,         # 0 = esquerda, 0.5 = centro, 1 = direita
     "faixa_microfone": 0,        # faixa de áudio em que a sua voz é ouvida
     "legendas": True,
+    "zoom": True,                # aproxima a imagem quando você reage
     "abertura": True,            # telinha do canal no começo do clipe
     "final": True,               # e no fim
     "abertura_seg": 2,
@@ -316,13 +317,74 @@ def codificador():
     return _codificador
 
 
-def filtro_vertical(cfg):
+REACOES = set("caramba nossa mano uau wow aaa ah oh opa boa bora vamo vamos isso ace clutch meu deus acredito "
+              "caraca eita puts socorro olha toma chupa lindo absurdo loucura insano cara".split())
+
+
+def corrigir_fala(palavras, correcoes):
+    """Aplica as correções feitas na página. A chave é o instante da palavra; texto vazio apaga."""
+    certas = []
+    for p in palavras:
+        novo = (correcoes or {}).get(f"{p[0]:.2f}")
+        if novo is None:
+            certas.append(p)
+        elif novo.strip():
+            certas.append([p[0], p[1], novo.strip(), *p[3:]])
+    return certas
+
+
+def achar_reacoes(video, inicio, fim, palavras, cfg):
+    """Trechos [começo, fim] em que a voz sobe bem acima do normal do clipe: gritos, sustos, comemorações."""
+    import numpy as np
+    try:
+        bruto = rodar_ffmpeg(["-ss", f"{inicio:.2f}", "-t", f"{fim - inicio:.2f}", "-i", str(video),
+                              "-map", f"0:a:{cfg['faixa_microfone']}", "-ac", "1", "-ar", "16000", "-f", "s16le", "-"])
+    except RuntimeError:
+        return []
+    audio = np.frombuffer(bruto, np.int16).astype(np.float32) / 32768
+    janela = 4000      # um quarto de segundo
+    n = len(audio) // janela
+    if n < 12:
+        return []
+    db = 20 * np.log10(np.sqrt((audio[:n * janela].reshape(n, janela) ** 2).mean(axis=1)) + 1e-5)
+    normal = float(np.median(db))
+    fala = [p for p in palavras if inicio - 0.5 <= p[0] <= fim]
+    candidatos = []
+    for i in range(n - 4):
+        t = inicio + i / 4
+        acima = float(db[i]) - normal
+        ditas = [p for p in fala if p[0] - 0.4 <= t <= p[1] + 0.4]
+        if not ditas and fala:
+            continue      # barulho do jogo sem a sua voz junto
+        bonus = 3 if any(p[2].endswith("!") or normalizar(p[2]) in REACOES for p in ditas) else 0
+        if acima >= 4 and acima + bonus >= 7:
+            candidatos.append((acima + bonus, t))
+    escolhidos = []
+    for _, t in sorted(candidatos, reverse=True):
+        if len(escolhidos) >= min(4, max(1, int((fim - inicio) // 12))):
+            break
+        if all(abs(t - e) >= 5 for e in escolhidos):
+            escolhidos.append(t)
+    return [[round(max(inicio, t - 0.15), 2), round(min(fim, t + 1.6), 2)] for t in sorted(escolhidos)]
+
+
+def aproximar(zooms, inicio, fim, forca, tamanho, taxa):
+    """Filtro que aproxima rápido no começo de cada trecho e volta no fim."""
+    partes = [f"clip(min((it-{a - inicio:.2f})/0.15\\,({b - inicio:.2f}-it)/0.3)\\,0\\,1)"
+              for a, b in zooms if inicio <= a < b <= fim + 0.01]
+    if not partes:
+        return ""
+    return (f",zoompan=z=1+{forca}*min(1\\,{'+'.join(partes)}):x=iw/2-iw/zoom/2:y=ih/2-ih/zoom/2:d=1:"
+            f"s={tamanho}:fps={taxa},setsar=1")
+
+
+def filtro_vertical(cfg, zoom_cam="", zoom_jogo=""):
     x, y, w, h = cfg["webcam"]
     pos = min(1, max(0, float(cfg["posicao_jogo"])))
     cobrir = "scale={0}:{1}:force_original_aspect_ratio=increase,crop={0}:{1}"
-    return (f"[0:v]split[a][b];"
-            f"[a]crop=iw*{w:.5f}:ih*{h:.5f}:iw*{x:.5f}:ih*{y:.5f},{cobrir.format(1080, 640)},setsar=1[cam];"
-            f"[b]{cobrir.format(1080, 1280)}:(iw-1080)*{pos:.4f}:0,setsar=1[jogo];"
+    return (f"split[a][b];"
+            f"[a]crop=iw*{w:.5f}:ih*{h:.5f}:iw*{x:.5f}:ih*{y:.5f},{cobrir.format(1080, 640)},setsar=1{zoom_cam}[cam];"
+            f"[b]{cobrir.format(1080, 1280)}:(iw-1080)*{pos:.4f}:0,setsar=1{zoom_jogo}[jogo];"
             f"[cam][jogo]vstack,format=yuv420p")
 
 
@@ -387,19 +449,23 @@ def telas_do_clipe(cfg, formato, usar):
             min(8, max(1, float(cfg["final_seg"]))) if cfg["final"] else 0)
 
 
-def renderizar(video, inicio, fim, palavras, cfg, destino, formato="vertical", usar_telas=None):
+def renderizar(video, inicio, fim, palavras, cfg, destino, formato="vertical", usar_telas=None,
+               zooms=()):
     """Monta o arquivo e devolve quantos segundos a abertura ocupa."""
     nome_ass = destino.stem + ".ass"
     temporarios = [destino.parent / nome_ass]
-    if formato == "tela":
-        filtro = "[0:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:-1:-1,setsar=1,format=yuv420p"
-    else:
-        filtro = filtro_vertical(cfg)
-        if cfg["legendas"] and criar_legenda(palavras, inicio, fim, temporarios[0]):
-            filtro += f",ass={nome_ass}"
     with av.open(str(video)) as c:
         taxa = min(60, round(float(c.streams.video[0].average_rate or 30)) or 30)
         tem_som = bool(c.streams.audio)
+    filtro = f"[0:v]fps={taxa},settb=1/{taxa},setpts=PTS-STARTPTS,"
+    if formato == "tela":
+        filtro += ("scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:-1:-1,setsar=1" +
+                   aproximar(zooms, inicio, fim, 0.15, "1920x1080", taxa) + ",format=yuv420p")
+    else:
+        filtro += filtro_vertical(cfg, aproximar(zooms, inicio, fim, 0.3, "1080x640", taxa),
+                                  aproximar(zooms, inicio, fim, 0.15, "1080x1280", taxa))
+        if cfg["legendas"] and criar_legenda(palavras, inicio, fim, temporarios[0]):
+            filtro += f",ass={nome_ass}"
     abertura, final = telas_do_clipe(cfg, formato, usar_telas)
     entradas = ["-ss", f"{inicio:.2f}", "-t", f"{fim - inicio:.2f}", "-i", str(video.resolve())]
     filtro += f",fps={taxa},settb=1/{taxa},setpts=PTS-STARTPTS[v1]"
@@ -450,21 +516,25 @@ def formatos_de(escolha):
     return {"ambos": ["vertical", "tela"], "tela": ["tela"]}.get(escolha, ["vertical"])
 
 
-def criar_clipe(video, t, palavras, cfg, total, trecho=None, formato=None, origem="voz"):
+def criar_clipe(video, t, palavras, cfg, total, trecho=None, formato=None, origem="voz", zooms=None):
     """Monta o clipe. Sem trecho, usa os segundos anteriores ao momento t."""
     fim = trecho[1] if trecho else max(1, t - cfg["margem_gatilho"])
     inicio = trecho[0] if trecho else max(0, fim - cfg["segundos_antes"])
     perto = [p[2] for p in palavras if t - 3 <= p[0] <= t + 2]
     ouvido = " ".join(perto)[:160] if origem == "voz" else ""
+    manual = zooms is not None
+    if not manual:
+        zooms = achar_reacoes(video, inicio, fim, palavras, cfg) if cfg["zoom"] else []
     prontos = []
     for f in formatos_de(formato or cfg["formato"]):
         chave = secrets.token_hex(6)
-        prontos.append((chave, f, renderizar(video, inicio, fim, palavras, cfg, CLIPES / f"{chave}.mp4", f)))
+        prontos.append((chave, f, renderizar(video, inicio, fim, palavras, cfg, CLIPES / f"{chave}.mp4", f,
+                                              zooms=zooms)))
     for chave, f, abertura in prontos:
         mudar("clipes", chave, video=video.name, gatilho=t, inicio=round(inicio, 1), fim=round(fim, 1), total=total,
               situacao="revisar", legenda=cfg["hashtags"], versao=1, envios={}, criado=time.time(), formato=f,
-              origem=origem, ouvido=ouvido, abertura=abertura,
-              telas=any(telas_do_clipe(cfg, f, None)))
+              origem=origem, ouvido=ouvido, abertura=abertura, zooms=zooms,
+              zoom_manual=manual, telas=any(telas_do_clipe(cfg, f, None)))
 
 
 def processar(nome):
@@ -487,17 +557,46 @@ def processar(nome):
     mudar("videos", nome, situacao="pronto", encontrados=len(momentos))
 
 
-def ajustar(chave, inicio, fim, telas=None):
+def fala_do_clipe(video, inicio, fim):
+    """Palavras do trecho. Numa live em andamento, ou nunca ouvida, escuta só esse pedaço."""
+    cache = arquivo_transcricao(video)
+    if cache.exists():
+        with trava:
+            palavras = json.loads(cache.read_text(encoding="utf-8"))
+        if palavras and palavras[-1][1] >= fim - 1 or not aovivo["gravando"]:
+            return palavras
+    return ouvir(video, inicio, fim, config())
+
+
+def edicao(chave):
+    """O que o editor do clipe mostra: cada palavra com a correção atual e os zooms."""
+    c = estado()["clipes"][chave]
+    video = listar_videos().get(c["video"])
+    if not video:
+        raise ValueError("A gravação original não está mais na pasta, então não dá para editar este clipe.")
+    certas = c.get("correcoes", {})
+    palavras = [{"chave": f"{p[0]:.2f}", "t": p[0], "fim": p[1], "texto": certas.get(f"{p[0]:.2f}", p[2]),
+                 "ouvido": p[2]} for p in fala_do_clipe(video, c["inicio"], c["fim"])
+                if p[1] > c["inicio"] and p[0] < c["fim"]]
+    return {"palavras": palavras, "zooms": c.get("zooms", []), "legendas": config()["legendas"]}
+
+
+def ajustar(chave, inicio, fim, telas=None, zooms=None, correcoes=None):
     c = estado()["clipes"][chave]
     video = listar_videos().get(c["video"])
     if not video:
         raise RuntimeError("A gravação original não está mais na pasta, então não dá para refazer o corte.")
     trabalho.update(texto="Refazendo o corte", progresso=0.3)
-    cache = arquivo_transcricao(video)
-    palavras = json.loads(cache.read_text(encoding="utf-8")) if cache.exists() else []
+    if correcoes is None:
+        correcoes = c.get("correcoes", {})
+    palavras = corrigir_fala(fala_do_clipe(video, inicio, fim), correcoes)
     cfg, formato = config(), c.get("formato", "vertical")
-    abertura = renderizar(video, inicio, fim, palavras, cfg, CLIPES / f"{chave}.mp4", formato, telas)
-    mudar("clipes", chave, inicio=inicio, fim=fim, abertura=abertura, telas=any(telas_do_clipe(cfg, formato, telas)), versao=c["versao"] + 1, situacao="revisar")
+    manual = zooms is not None or c.get("zoom_manual", False)
+    if zooms is None:      # sem escolha sua: segue o layout
+        zooms = c["zooms"] if manual else achar_reacoes(video, inicio, fim, palavras, cfg) if cfg["zoom"] else []
+    abertura = renderizar(video, inicio, fim, palavras, cfg, CLIPES / f"{chave}.mp4", formato, telas, zooms)
+    mudar("clipes", chave, inicio=inicio, fim=fim, abertura=abertura, zooms=zooms, zoom_manual=manual,
+          correcoes=correcoes, telas=any(telas_do_clipe(cfg, formato, telas)), versao=c["versao"] + 1, situacao="revisar")
 
 
 # ---------------------------------------------------------------- busca de cenas
@@ -619,7 +718,7 @@ def buscar_cena(video, texto):
     return {"momentos": momentos, "aviso": aviso}
 
 
-def criar_da_pagina(video, inicio, fim, formato, palavras=None, origem="busca"):
+def criar_da_pagina(video, inicio, fim, formato, palavras=None, origem="busca", zooms=None):
     """Monta na hora um clipe pedido na página."""
     if not (inicio >= 0 and 3 <= fim - inicio <= 180):
         raise ValueError("O clipe precisa ter entre 3 e 180 segundos.")
@@ -632,7 +731,8 @@ def criar_da_pagina(video, inicio, fim, formato, palavras=None, origem="busca"):
                 palavras = ler_fala(video)
             except ValueError:
                 palavras = ouvir(video, inicio, fim, cfg) if formato != "tela" and cfg["legendas"] else []
-        criar_clipe(video, round(inicio, 1), palavras, cfg, total, (inicio, min(fim, total)), formato, origem)
+        criar_clipe(video, round(inicio, 1), palavras, cfg, total, (inicio, min(fim, total)), formato, origem,
+                    zooms)
     finally:
         criando.discard(marca)
 
@@ -1475,13 +1575,16 @@ class Pagina(BaseHTTPRequestHandler):
                         quantos += 1
             return {"quantos": quantos}
         chave = d["id"]
+        if rota == "/api/edicao":
+            return edicao(chave)
         if rota == "/api/outro_formato":
             c = estado()["clipes"][chave]
             video = listar_videos().get(c["video"])
             if not video:
                 raise ValueError("A gravação original não está mais na pasta.")
             outro = "vertical" if c.get("formato") == "tela" else "tela"
-            return criar_da_pagina(video, c["inicio"], c["fim"], outro)
+            return criar_da_pagina(video, c["inicio"], c["fim"], outro,
+                                   zooms=c["zooms"] if c.get("zoom_manual") else None)
         with trava:
             c = estado()["clipes"][chave]
             if rota == "/api/recuperar":
@@ -1510,7 +1613,12 @@ class Pagina(BaseHTTPRequestHandler):
                 if not (0 <= a < b <= total + 1 and 3 <= b - a <= 180):
                     raise ValueError("O clipe precisa ter entre 3 e 180 segundos, dentro da gravação.")
                 mudar("clipes", chave, situacao="ocupado", legenda=d["legenda"])
-                fila.put(("ajustar", chave, (a, b, d.get("telas"))))
+                correcoes, zooms = d.get("correcoes"), d.get("zooms")
+                if correcoes is not None:
+                    correcoes = {str(k)[:12]: str(v)[:60] for k, v in correcoes.items()}
+                if zooms is not None:
+                    zooms = sorted([round(float(x), 2), round(float(y), 2)] for x, y in zooms if a <= x < y <= b)[:12]
+                fila.put(("ajustar", chave, (a, b, d.get("telas"), zooms, correcoes)))
             elif rota == "/api/aprovar":
                 prontas = plataformas()
                 destinos = [x for x in d["destinos"] if x == "instagram" and prontas[x]

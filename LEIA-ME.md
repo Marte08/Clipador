@@ -53,6 +53,13 @@ Na aba **Layout** você escolhe a telinha que aparece no começo e no fim de cad
 
 Para mudar os clipes que já estão na lista, clique em **Aplicar nos clipes que estão em revisão**. Em cada clipe também dá para ligar ou desligar a telinha.
 
+### Editar um clipe
+
+Em cada clipe, o botão **Editar legenda e zoom** abre o editor:
+
+- **Legenda:** corrija a palavra direto no campo ou deixe vazio para apagar.
+- **Zoom:** o Clipador aproxima a imagem quando a sua voz sobe bem acima do normal. Você pode mudar o momento, tirar ou adicionar zooms. Para desligar em todos os clipes, use a aba Layout.
+
 ### Buscar cena
 
 Esqueceu de falar "clipa"? Na aba **Buscar cena**, escolha a live e escreva algo que foi falado na cena, ou o horário dela (1:23:40). Também dá para assistir à live ali mesmo, pular pela régua e clicar em **Criar clipe deste momento**. Veja o trecho, ajuste o começo e o fim e clique em **Criar clipe**.

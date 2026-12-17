@@ -107,6 +107,11 @@ dialog::backdrop{background:#061015cc}
 .passos{margin:0;padding-left:22px;display:grid;gap:8px;max-width:75ch}
 code{background:var(--campo);padding:2px 6px;border-radius:4px;overflow-wrap:anywhere}
 .telas{display:grid;grid-template-columns:200px minmax(240px,400px) minmax(240px,1fr);gap:24px;width:100%;align-items:start}.telas img{width:100%;display:block;border-radius:6px;background:var(--campo);min-height:80px}.telas .dados{display:grid;gap:14px}
+.palavras{display:flex;flex-wrap:wrap;gap:6px;max-height:300px;overflow:auto;padding:4px}
+.palavras input{width:auto;padding:5px 8px;font-size:15px}
+.palavras input.agora{border-color:var(--acao);background:#3a3420}
+.palavras input.mudou{border-color:var(--ok)}.palavras input.apagada{opacity:.45;border-style:dashed}
+.zoomlinha{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.zoomlinha .passo{min-width:170px}
 #quadro{position:relative;touch-action:none;cursor:crosshair;max-width:820px;user-select:none}
 #quadro img{width:100%;display:block;border-radius:4px;min-height:120px;background:var(--campo)}
 #area{position:absolute;border:3px solid var(--acao);background:#ffc95c2e;pointer-events:none}
@@ -178,9 +183,10 @@ details summary{cursor:pointer;color:var(--suave);margin-top:20px}
         <div><label><input type="checkbox" id="final"> Mostrar no final</label><label>Segundos<input type="number" id="final_seg" min="1" max="8" step="0.5"></label></div></div>
       <label><input type="checkbox" id="telas_na_cheia"> Usar também nos clipes em tela cheia</label>
       <label><input type="checkbox" id="legendas"> Colocar legendas nos clipes em pé</label>
+      <label><input type="checkbox" id="zoom"> Aproximar a imagem quando eu reajo</label>
       <button class="forte" id="salvarlayout">Salvar layout</button></div>
     <div class="grupo"><h2>Posição da webcam</h2><p class="suave" id="camdica"></p>
-      <div id="cam" hidden style="width:100%;display:grid;gap:16px;justify-items:start">
+      <div id="cam" hidden style="width:100%;display:grid;grid-template-columns:minmax(0,1fr);gap:16px;justify-items:start">
         <div id="quadro"><img id="img" alt="Quadro da sua gravação" draggable="false"><div id="area" hidden></div></div>
         <div class="campos" style="width:100%"><label>Trocar o quadro mostrado<input type="range" id="pos" min="0" max="0.98" step="0.02" value="0.5"></label>
         <label>Parte do jogo que aparece, da esquerda para a direita<input type="range" id="jogo" min="0" max="1" step="0.05"></label></div>
@@ -215,6 +221,16 @@ details summary{cursor:pointer;color:var(--suave);margin-top:20px}
     <div class="grupo"><h2>Versão</h2><p id="versao"></p><button id="procurar">Procurar atualização</button></div>
   </section>
 </main>
+<dialog id="editar" aria-labelledby="etitulo"><div class="postar">
+  <div><video id="evideo" controls playsinline></video></div>
+  <form id="eform">
+    <div class="fila entre"><h2 id="etitulo">Editar clipe</h2><button type="button" class="leve" id="efechar">Fechar</button></div>
+    <div id="eleg" style="display:grid;gap:8px"><h3>Legenda</h3><p class="peq suave">Corrija a palavra direto no campo. Deixe vazio para apagar. Ao clicar, o vídeo vai para aquele ponto.</p><div class="palavras" id="epalavras"></div></div>
+    <div style="display:grid;gap:10px;justify-items:start"><h3>Zoom nas reações</h3><div id="ezooms" style="display:grid;gap:8px"></div>
+      <button type="button" id="eaddzoom">Adicionar zoom no ponto do vídeo</button></div>
+    <p id="eerro" class="erro" role="alert"></p>
+    <div><button class="forte" id="esalvar">Aplicar edição</button></div>
+  </form></div></dialog>
 <dialog id="postar" aria-labelledby="ptitulo"><div class="postar">
   <div><video id="pvideo" controls playsinline></video></div>
   <form id="pform">
@@ -239,7 +255,7 @@ details summary{cursor:pointer;color:var(--suave);margin-top:20px}
 <script>
 const $=id=>document.getElementById(id);$("logo").src=$("icone").href;
 const FORMATOS={vertical:"TikTok e Reels",tela:"Tela cheia",ambos:"Os dois"};
-const TEXTOS=["texto_cima","texto_canal","texto_baixo"],MARCAS=["legendas","abertura","final","telas_na_cheia"];
+const TEXTOS=["texto_cima","texto_canal","texto_baixo"],MARCAS=["legendas","abertura","final","telas_na_cheia","zoom"];
 let E=null,sessao="",atualizando=false,area=null,iniciou=false,achados=[],cartoes=new Map(),linhas=new Map(),rascunhos={},ultimaBusca="",assin={};
 function avisar(t){$("aviso").hidden=!t;$("aviso").firstElementChild.textContent=t||"";if(t)$("aviso").scrollIntoView({block:"nearest"})}
 $("fecharaviso").onclick=()=>avisar("");
@@ -292,6 +308,7 @@ function cartao(c){
     el("input",{type:"checkbox",checked:!c.envios[p]?.ok,disabled:!!c.envios[p]?.ok,value:p})," Instagram"))));
   const aprovar=el("button",{className:destinos.length?"forte":"",textContent:destinos.length?"Aprovar e enviar":"Salvar na pasta",onclick:()=>
     enviar("/api/aprovar",{id:c.id,legenda:r.legenda,destinos:[...corpo.querySelectorAll(".marcas input:checked:not(:disabled)")].map(x=>x.value)})});
+  corpo.append(el("div",{},el("button",{textContent:tela?"Editar zoom":"Editar legenda e zoom",onclick:e=>fazendo(e.target,"Abrindo",()=>abrirEditor(c))})));
   corpo.append(el("div",{className:"fila"},...(tela?[baixar,aprovar,tiktok]:[tiktok,aprovar,baixar]),
     el("button",{className:"leve",textContent:"Descartar",onclick:()=>enviar("/api/descartar",{id:c.id})})),outro);
   return caixa}
@@ -422,6 +439,38 @@ async function atualizar(){
       p.tiktok_configurado?"Chaves salvas. Falta entrar na sua conta.":"Não conectada. Sem conectar, você ainda pode postar pelo site do TikTok com um clique em cada clipe.");
     $("tiktokconectar").hidden=p.tiktok||!p.tiktok_configurado;$("tiktoksair").hidden=!p.tiktok;$("tiktokguia").open=!p.tiktok_configurado}
 }
+
+// ---- editor do clipe
+let editando=null,ed=null;
+const noVideo=t=>t-editando.inicio+(editando.abertura||0), naLive=()=>$("evideo").currentTime-(editando.abertura||0)+editando.inicio;
+async function abrirEditor(c){const d=await enviar("/api/edicao",{id:c.id});if(!d)return;
+  tocando?.soltar();editando=c;ed={palavras:d.palavras,zooms:d.zooms.map(z=>[...z])};$("eerro").textContent="";
+  $("eleg").hidden=c.formato==="tela";$("evideo").src=`/clipe/${c.id}.mp4?v=${c.versao}`;
+  $("epalavras").replaceChildren(...(d.palavras.length?d.palavras.map(p=>{
+    const i=el("input",{value:p.texto,size:Math.max(2,p.texto.length),title:p.texto===p.ouvido?"":`Ouvi: ${p.ouvido}`,ariaLabel:`Palavra aos ${relogio(p.t-c.inicio)}`});
+    const pinta=()=>{i.size=Math.max(2,i.value.length);i.classList.toggle("mudou",!!i.value.trim()&&i.value!==p.ouvido);i.classList.toggle("apagada",!i.value.trim())};
+    i.oninput=()=>{p.texto=i.value;pinta()};i.onfocus=()=>{$("evideo").pause();$("evideo").currentTime=Math.max(0,noVideo(p.t))};p.n=i;pinta();return i}):[el("p",{className:"peq suave",textContent:"Nenhuma fala neste trecho."})]));
+  if(!d.legendas)$("epalavras").prepend(el("p",{className:"peq erro",textContent:"As legendas estão desligadas na aba Layout."}));
+  desenharZooms();$("editar").showModal()}
+function desenharZooms(){ed.zooms.sort((a,b)=>a[0]-b[0]);
+  $("ezooms").replaceChildren(...(ed.zooms.length?ed.zooms.map(z=>{const t=el("span",{textContent:`aos ${relogio(z[0]-editando.inicio)}`});
+    const mexe=d=>{const n=z[0]+d;if(n<editando.inicio||n+1.2>editando.fim)return;z[1]=Math.min(editando.fim,z[1]+d);z[0]=n;t.textContent=`aos ${(n-editando.inicio).toFixed(1).replace(".",",")} s`;$("evideo").currentTime=noVideo(n)};
+    return el("div",{className:"zoomlinha"},el("div",{className:"passo"},el("button",{type:"button",textContent:"−",ariaLabel:"Zoom meio segundo antes",onclick:()=>mexe(-.5)}),t,el("button",{type:"button",textContent:"+",ariaLabel:"Zoom meio segundo depois",onclick:()=>mexe(.5)})),
+      el("button",{type:"button",className:"leve",textContent:"Ver",onclick:()=>{$("evideo").currentTime=Math.max(0,noVideo(z[0])-.5);$("evideo").play()}}),
+      el("button",{type:"button",className:"leve",textContent:"Tirar",onclick:()=>{ed.zooms=ed.zooms.filter(x=>x!==z);desenharZooms()}}))}):[el("p",{className:"peq suave",textContent:"Nenhum zoom neste clipe. Pare o vídeo na reação e adicione um."})]))}
+$("eaddzoom").onclick=()=>{const t=naLive();$("eerro").textContent="";
+  if(t<editando.inicio||t+1.2>editando.fim)return $("eerro").textContent="Pare o vídeo dentro da jogada, fora da abertura e do final.";
+  if(ed.zooms.some(z=>Math.abs(z[0]-t)<2))return $("eerro").textContent="Já existe um zoom perto desse ponto.";
+  ed.zooms.push([Math.round(t*100)/100,Math.round(Math.min(editando.fim,t+1.7)*100)/100]);desenharZooms()};
+$("evideo").ontimeupdate=()=>{if(!ed)return;const t=naLive();for(const p of ed.palavras)p.n?.classList.toggle("agora",t>=p.t&&t<p.fim)};
+$("editar").onclose=()=>{$("evideo").pause();$("evideo").removeAttribute("src");$("evideo").load();editando=ed=null};
+$("efechar").onclick=()=>$("editar").close();
+$("eform").onkeydown=e=>{if(e.key==="Enter"&&e.target.tagName==="INPUT")e.preventDefault()};
+$("eform").onsubmit=async e=>{e.preventDefault();const c=editando,r=rascunhos[c.id]||c;$("esalvar").disabled=true;
+  try{await pedir("/api/ajustar",{id:c.id,inicio:c.inicio,fim:c.fim,telas:!!c.telas,legenda:r.legenda,zooms:ed.zooms,
+      correcoes:Object.fromEntries(ed.palavras.filter(p=>p.texto.trim()!==p.ouvido.trim()).map(p=>[p.chave,p.texto.trim()]))});
+    $("editar").close();atualizar()}
+  catch(x){$("eerro").textContent=x.message}finally{$("esalvar").disabled=false}};
 
 // ---- conferir e postar no TikTok
 const QUEM={PUBLIC_TO_EVERYONE:"Todos",MUTUAL_FOLLOW_FRIENDS:"Amigos",FOLLOWER_OF_CREATOR:"Seguidores",SELF_ONLY:"Somente eu"};

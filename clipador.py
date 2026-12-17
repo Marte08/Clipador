@@ -726,6 +726,8 @@ def processar(nome, caprichar=False, recuperar=False):
 
     def montar(t, origem, fala):
         """"novo", "voltou" ou None, quando o clipe já existe ou você já descartou."""
+        if any(abs(t - x) < 2 for x in estado()["videos"].get(nome, {}).get("apagados", [])):
+            return None      # você já excluiu este da lixeira
         fim = t - cfg["margem_gatilho"]
         iguais = {k: c for k, c in estado()["clipes"].items()
                   if c["video"] == nome and c.get("origem") != "highlight" and (
@@ -869,6 +871,36 @@ def criar_highlight(nome, lista):
     titulo = f"{len(kills)} kill{'s' if len(kills) > 1 else ''}, {hs} HS"
     criar_clipe(origem, inicio, palavras, {**cfg, "hashtags": h["hashtags"]}, total, (inicio, fim), formato, "highlight",
                 zooms[:20], montagem, extras={"titulo": titulo, "live": nome, "kills": kills})
+
+
+def excluir_de_vez(ids):
+    """Apaga do disco o que está na lixeira. A cópia que você salvou em aprovados e a live não são tocadas."""
+    quantos, presos = 0, 0
+    with trava:
+        e = estado()
+        for k in ids:
+            c = e["clipes"].get(k)
+            if not c or c["situacao"] != "descartado" or not re.fullmatch(r"[0-9a-f]{12}", k):
+                continue
+            montada = MONTAGENS / c["video"]
+            sozinha = montada.is_file() and not any(
+                o["video"] == c["video"] for j, o in e["clipes"].items() if j != k)
+            try:
+                (CLIPES / f"{k}.mp4").unlink(missing_ok=True)
+                if sozinha:
+                    arquivo_transcricao(montada).unlink(missing_ok=True)
+                    montada.unlink()
+            except OSError:      # o Windows não apaga um vídeo que ainda está aberto
+                presos += 1
+                continue
+            if c.get("origem", "voz") in ("voz", "duvida") and c["video"] in e["videos"]:
+                e["videos"][c["video"]].setdefault("apagados", []).append(c["gatilho"])      # não volta ao procurar de novo
+            del e["clipes"][k]
+            quantos += 1
+        gravar(DADOS / "estado.json", e)
+    if presos:
+        raise ValueError(f"{presos} vídeo(s) ainda estão abertos. Pause o que estiver tocando e tente de novo.")
+    return {"quantos": quantos}
 
 
 def fala_do_clipe(video, inicio, fim):
@@ -1963,6 +1995,23 @@ class Pagina(BaseHTTPRequestHandler):
             return
         if versao["atualizando"]:
             raise ValueError("O Clipador está atualizando. Tente de novo em alguns segundos.")
+        if rota == "/api/excluir":
+            return excluir_de_vez(d["ids"])
+        if rota == "/api/kills_fora":      # lixeira das jogadas; vale mesmo se procurar de novo
+            with trava:
+                v = estado()["videos"].get(d["video"])
+                if not v:
+                    raise ValueError("Essa gravação não está mais na lista.")
+                fora, excluidas = set(v.get("kills_fora", [])), set(v.get("kills_excluidas", []))
+                mexer = {round(float(t), 1) for t in d["kills"]}
+                if d["acao"] == "descartar":
+                    fora |= mexer
+                else:
+                    fora = {t for t in fora if all(abs(t - m) > 0.6 for m in mexer)}
+                    if d["acao"] == "excluir":
+                        excluidas |= mexer
+                mudar("videos", d["video"], kills_fora=sorted(fora), kills_excluidas=sorted(excluidas))
+            return
         if rota in ("/api/kills", "/api/highlight"):
             v = estado()["videos"].get(d["video"], {})
             if d["video"] not in listar_videos():

@@ -233,7 +233,7 @@ code{background:var(--campo);padding:2px 6px;border-radius:4px;overflow-wrap:any
     <div id="clipes" class="grade"></div>
     <div id="duvidosos" hidden><div class="cabeca"><div><h2>Em dúvida</h2><p class="suave peq">Pareceu um pedido de clipe, mas pode ser “clica” ou outra palavra. Diga o que foi.</p></div><button id="limparduvidas">Descartar os em dúvida</button></div>
       <div id="clipesduvida" class="grade"></div></div>
-    <details id="lixo" hidden><summary id="lixotitulo"></summary><button id="voltar" style="margin:14px 0 6px">Recuperar todos</button><div id="descartados"></div></details>
+    <details id="lixo" hidden><summary id="lixotitulo"></summary><div id="descartados"></div></details>
   </section>
 
   <section id="aba-buscar" hidden>
@@ -290,8 +290,9 @@ code{background:var(--campo);padding:2px 6px;border-radius:4px;overflow-wrap:any
         <label>Kills por jogada<select data-h="minimo"><option value="1">1 ou mais</option><option value="2">2 ou mais</option><option value="3">3 ou mais</option><option value="4">4 ou mais</option></select></label>
         <label>Tiros por kill<select data-h="max_tiros"><option value="0">Tanto faz</option><option value="3">Até 3</option><option value="5">Até 5</option><option value="8">Até 8</option></select></label>
         <label>Ordem<select id="hordem"><option value="melhores">Melhores primeiro</option><option value="hora">Horário</option></select></label></div>
-      <div class="fila entre" style="margin:18px 0 12px"><p id="hquantas" class="suave"></p><div class="fila"><button id="hcada">Criar um vídeo de cada</button><button class="forte" id="hjuntar">Juntar em um vídeo</button></div></div>
-      <div id="hlista"></div></div>
+      <div class="fila entre" style="margin:18px 0 12px"><p id="hquantas" class="suave"></p><div class="fila"><button id="htirar">Descartar</button><button id="hcada">Criar um vídeo de cada</button><button class="forte" id="hjuntar">Juntar em um vídeo</button></div></div>
+      <div id="hlista"></div>
+      <details id="hfora" hidden style="margin-top:22px"><summary id="hforatitulo"></summary><div id="hforalista"></div></details></div>
     <div id="hfeitos" hidden><div class="cabeca"><h2>Seus highlights</h2></div><div id="clipesh" class="grade"></div></div>
     <details id="hlixo" hidden style="margin-top:34px"><summary id="hlixotitulo"></summary><div id="hdescartados"></div></details>
   </section>
@@ -400,7 +401,14 @@ function menu(itens){const d=el("details",{className:"menu"},el("summary",{textC
   d.addEventListener("click",e=>{if(e.target.closest("div button,div a"))d.open=false});return d}
 document.addEventListener("click",e=>document.querySelectorAll(".menu[open]").forEach(m=>m.contains(e.target)||(m.open=false)));
 document.addEventListener("keydown",e=>{if(e.key==="Escape")document.querySelectorAll(".menu[open]").forEach(m=>{m.open=false;m.firstChild.focus()})});
-let falando=null,naDuvida=[],emRevisao=[],noLixo=[],armado=0;
+const AVISO_APAGAR="O arquivo do vídeo sai do seu PC. A live e o que você salvou na pasta aprovados continuam.";
+// primeiro clique pede confirmação; o segundo, em até 5 segundos, faz
+function confirmar(b,pergunta,f){const t=b.textContent;let armado=0;const solta=()=>{clearTimeout(armado);armado=0;b.textContent=t;b.classList.remove("forte")};
+  b.onclick=()=>{if(armado){solta();return fazendo(b,"Excluindo",f)}b.textContent=pergunta;b.classList.add("forte");armado=setTimeout(solta,5000)};return b}
+function encherLixeira(onde,itens,volta,apaga,aviso){const todos=itens.map(i=>i.id),n=itens.length;
+  $(onde).replaceChildren(...(n?[el("div",{className:"fila",style:"margin:14px 0 4px"},n>1?el("button",{textContent:"Recuperar todos",onclick:()=>volta(todos)}):null,confirmar(el("button",{textContent:"Esvaziar lixeira"}),`Excluir ${n} para sempre?`,()=>apaga(todos)),el("span",{className:"peq suave",textContent:aviso})),
+    ...itens.map(i=>el("div",{className:"item"},el("span",{textContent:i.nome}),el("div",{className:"fila"},el("button",{textContent:"Recuperar",onclick:()=>volta([i.id])}),confirmar(el("button",{textContent:"Excluir"}),"Excluir para sempre?",()=>apaga([i.id])))))]:[]))}
+let falando=null,naDuvida=[],emRevisao=[],armado=0;
 function desarmar(){clearTimeout(armado);armado=0;$("limpar").textContent="Descartar todos";$("limpar").classList.remove("forte")}
 const emDuvida=c=>c.origem==="duvida"&&c.situacao!=="aprovado"&&c.situacao!=="descartado";
 const montar=c=>{const s=JSON.stringify([c,E.plataformas]),g=cartoes.get(c.id);if(g?.s===s)return g.n;const n=cartao(c);cartoes.set(c.id,{s,n});return n};
@@ -554,10 +562,10 @@ async function atualizar(){
     // o bloco tem a largura dos clipes: título, filtro e vídeos ficam sempre alinhados
     const larg=filtroAtual==="tela"?420:260;$("aba-clipes").style.maxWidth=vistos.length?Math.max(520,Math.max(vivos.length,incertos.length)*(larg+20)-20)+"px":"";
     sincronizar($("clipes"),vivos.map(montar));sincronizar($("clipesduvida"),incertos.map(montar));$("duvidosos").hidden=!incertos.length;naDuvida=incertos.filter(c=>c.situacao==="revisar").map(c=>c.id);$("limparduvidas").hidden=naDuvida.length<2;
-    emRevisao=vivos.filter(c=>c.situacao==="revisar").map(c=>c.id);noLixo=fora.map(c=>c.id);$("limpar").hidden=emRevisao.length<2;$("voltar").hidden=fora.length<2;desarmar();
+    emRevisao=vivos.filter(c=>c.situacao==="revisar").map(c=>c.id);$("limpar").hidden=emRevisao.length<2;desarmar();
     $("vazio").hidden=vivos.length>0;const n=todos.filter(c=>c.situacao==="revisar").length;$("conta").hidden=!n;$("conta").textContent=n;
-    $("lixo").hidden=!fora.length;$("lixotitulo").textContent=`Descartados (${fora.length})`;
-    $("descartados").replaceChildren(...fora.map(c=>el("div",{className:"item"},el("span",{textContent:`${nomeLive(c.video)}, aos ${relogio(c.inicio)}`}),el("button",{textContent:"Recuperar",onclick:()=>enviar("/api/recuperar",{id:c.id})}))))}
+    $("lixo").hidden=!fora.length;$("lixotitulo").textContent=`Lixeira (${fora.length})`;
+    encherLixeira("descartados",fora.map(c=>({nome:`${nomeLive(c.video)}, aos ${relogio(c.inicio)}`,id:c.id})),ids=>enviar("/api/recuperar_todos",{ids}),ids=>enviar("/api/excluir",{ids}),AVISO_APAGAR)}
   desenharHighlights();
   if(mudou("lives",[E.videos,E.clipes.map(c=>[c.id,c.situacao,c.inicio,c.fim]),E.config.gatilhos])){
     sincronizar($("videos"),E.videos.map(v=>{const s=JSON.stringify([{...v,mb:v.situacao==="baixando"?v.mb:0,duracao:v.situacao==="aovivo"?Math.floor(v.duracao/300):v.duracao},E.config.gatilhos[0],E.clipes.filter(c=>c.video===v.nome).map(c=>[c.id,c.situacao,c.inicio,c.fim])]),g=linhas.get(v.nome);
@@ -575,10 +583,12 @@ async function atualizar(){
 // ---- highlights: agrupar, filtrar e escolher é tudo aqui; o programa só lê o vídeo uma vez
 const HC=()=>E.config.highlights,campoH=k=>document.querySelector(`[data-h="${k}"]`),escolhidas=new Set();let jogadaTocando=null,listaH=[];
 const liveH=()=>E?.videos.find(v=>v.nome===$("hlive").value);
-function jogadasDe(v){const h=HC(),g=[];
+const naLista=(l,k)=>(l||[]).some(t=>Math.abs(t-k.t)<=.6),foraH=(v,k)=>naLista(v.kills_fora,k)||naLista(v.kills_excluidas,k);
+const agruparH=ks=>{const g=[];for(const k of ks){const u=g.at(-1);if(u&&k.t-u.at(-1).t<=HC().juntar)u.push(k);else g.push([k])}return g};
+function jogadasDe(v){const h=HC();
   // a jogada é formada com todas as kills; o filtro de HS tira kills, não quebra a sequência
-  for(const k of v.kills||[]){const u=g.at(-1);if(u&&k.t-u.at(-1).t<=h.juntar)u.push(k);else g.push([k])}
-  return g.map(j=>j.filter(k=>(!h.so_hs||k.hs)&&(!h.max_tiros||k.tiros&&k.tiros<=h.max_tiros))).filter(j=>j.length>=h.minimo)}
+  return agruparH((v.kills||[]).filter(k=>!foraH(v,k))).map(j=>{const f=j.filter(k=>(!h.so_hs||k.hs)&&(!h.max_tiros||k.tiros&&k.tiros<=h.max_tiros));f.todas=j.map(k=>k.t);return f}).filter(j=>j.length>=h.minimo)}
+const lixoH=(kills,acao)=>enviar("/api/kills_fora",{video:$("hlive").value,kills,acao});
 function pararJogada(){if(!jogadaTocando)return;const {n,volta}=jogadaTocando;jogadaTocando=null;n.replaceChildren(...volta)}
 const chaveJ=j=>j.map(k=>k.t).join();
 function cartaoJogada(v,j){const ch=chaveJ(j),hs=j.filter(k=>k.hs).length,tiros=j.every(k=>k.tiros)?j.reduce((s,k)=>s+k.tiros,0):0,h=HC();
@@ -590,26 +600,29 @@ function cartaoJogada(v,j){const ch=chaveJ(j),hs=j.filter(k=>k.hs).length,tiros=
     el("span",{className:"peq suave",textContent:`Aos ${relogio(j[0].t)}${tiros?`, cerca de ${tiros} tiro${tiros>1?"s":""}`:""}`}))));return n}
 const prontasH=()=>listaH.filter(j=>escolhidas.has(chaveJ(j)));
 function contarH(){const n=prontasH().length;$("hquantas").textContent=listaH.length?`${listaH.length} jogada${listaH.length>1?"s":""}${n?`, ${n} escolhida${n>1?"s":""}`:". Marque as que você quer"}`:"Nenhuma jogada com esses filtros.";
-  $("hcada").disabled=!n;$("hjuntar").disabled=n<2}
+  $("hcada").disabled=!n;$("htirar").disabled=!n;$("hjuntar").disabled=n<2}
 function desenharHighlights(){const vs=E.videos.filter(v=>v.duracao&&!["aovivo","baixando"].includes(v.situacao));
   if(mudou("hlives",vs.map(v=>v.nome))){const a=$("hlive").value;$("hlive").replaceChildren(...vs.map(v=>el("option",{value:v.nome,textContent:nomeLive(v.nome)})));if(vs.some(v=>v.nome===a))$("hlive").value=a}
   if(mudou("hcfg",HC()))for(const i of document.querySelectorAll("[data-h]"))if(i!==document.activeElement){if(i.type==="checkbox")i.checked=HC()[i.dataset.h];else i.value=HC()[i.dataset.h]}
-  const v=liveH(),s=v?.kills_situacao,ocupada=s==="fila"||s==="fazendo";
+  const v=liveH(),ks=(v?.kills||[]).filter(k=>!naLista(v.kills_excluidas,k)),s=v?.kills_situacao,ocupada=s==="fila"||s==="fazendo";
   $("hprocurar").disabled=!v||ocupada;$("hprocurar").textContent=ocupada?"Procurando":v?.kills?"Procurar de novo":"Procurar minhas kills";
   $("hmsg").className=s==="erro"?"erro":"suave";
   $("hmsg").textContent=!v?"Assim que houver uma gravação na aba Lives, ela aparece aqui.":ocupada?"Estou assistindo à live. Você pode usar as outras telas enquanto isso.":s==="erro"?"Não consegui ler esse vídeo. Tente de novo.":
-    v.kills?v.kills.length?`${v.kills.length} kill${v.kills.length>1?"s":""} sua${v.kills.length>1?"s":""} nessa live, ${v.kills.filter(k=>k.hs).length} de headshot.`:"Não achei kills suas nessa live. Só funciona com Valorant, com a lista de kills aparecendo no canto da tela.":"Ele lê o canto da tela em que o Valorant mostra quem matou quem.";
-  if(mudou("hlista",[v?.nome,v?.kills,HC(),$("hordem").value])){pararJogada();$("hachadas").hidden=!v?.kills?.length;listaH=v?.kills?jogadasDe(v):[];
+    v.kills?ks.length?`${ks.length} kill${ks.length>1?"s":""} sua${ks.length>1?"s":""} nessa live, ${ks.filter(k=>k.hs).length} de headshot.`:v.kills.length?"Você excluiu todas as jogadas dessa live.":"Não achei kills suas nessa live. Só funciona com Valorant, com a lista de kills aparecendo no canto da tela.":"Ele lê o canto da tela em que o Valorant mostra quem matou quem.";
+  if(mudou("hlista",[v?.nome,v?.kills,v?.kills_fora,v?.kills_excluidas,HC(),$("hordem").value])){pararJogada();$("hachadas").hidden=!v?.kills?.length;listaH=v?.kills?jogadasDe(v):[];
     const valor=j=>j.length*10+j.filter(k=>k.hs).length*6-Math.min(9,j.reduce((s,k)=>s+(k.tiros||6),0)/j.length);
-    const ord=$("hordem").value==="melhores"?[...listaH].sort((a,b)=>valor(b)-valor(a)||a[0].t-b[0].t):listaH;$("hlista").replaceChildren(...(v?ord.map(j=>cartaoJogada(v,j)):[]));contarH()}
+    const ord=$("hordem").value==="melhores"?[...listaH].sort((a,b)=>valor(b)-valor(a)||a[0].t-b[0].t):listaH;$("hlista").replaceChildren(...(v?ord.map(j=>cartaoJogada(v,j)):[]));
+    const tiradas=v?.kills?agruparH(v.kills.filter(k=>naLista(v.kills_fora,k))):[];$("hfora").hidden=!tiradas.length;$("hforatitulo").textContent=`Lixeira de jogadas (${tiradas.length})`;
+    encherLixeira("hforalista",tiradas.map(j=>({nome:`${j.length} kill${j.length>1?"s":""}, ${j.filter(k=>k.hs).length} HS, aos ${relogio(j[0].t)}`,id:j.map(k=>k.t)})),ids=>lixoH(ids.flat(),"recuperar"),ids=>lixoH(ids.flat(),"excluir"),"A live continua guardada na aba Lives.");contarH()}
   if(mudou("hfeitos",[E.clipes.filter(c=>c.origem==="highlight"),E.plataformas])){const hs=E.clipes.filter(c=>c.origem==="highlight"),ok=hs.filter(c=>c.situacao!=="descartado"),fora=hs.filter(c=>c.situacao==="descartado");
     $("hfeitos").hidden=!ok.length;sincronizar($("clipesh"),ok.map(montar));const n=ok.filter(c=>c.situacao==="revisar").length;$("contah").hidden=!n;$("contah").textContent=n;
-    $("hlixo").hidden=!fora.length;$("hlixotitulo").textContent=`Highlights descartados (${fora.length})`;
-    $("hdescartados").replaceChildren(...fora.map(c=>el("div",{className:"item"},el("span",{textContent:`${c.titulo}, ${nomeLive(c.live)}`}),el("button",{textContent:"Recuperar",onclick:()=>enviar("/api/recuperar",{id:c.id})}))))}}
+    $("hlixo").hidden=!fora.length;
+    $("hlixotitulo").textContent=`Lixeira de vídeos (${fora.length})`;encherLixeira("hdescartados",fora.map(c=>({nome:`${c.titulo}, ${nomeLive(c.live)}`,id:c.id})),ids=>enviar("/api/recuperar_todos",{ids}),ids=>enviar("/api/excluir",{ids}),AVISO_APAGAR)}}
 $("hlive").onchange=()=>{escolhidas.clear();desenharHighlights()};$("hordem").onchange=desenharHighlights;
 $("hprocurar").onclick=()=>enviar("/api/kills",{video:$("hlive").value});
 for(const i of document.querySelectorAll("[data-h]"))i.onchange=async()=>{const k=i.dataset.h,v=i.type==="checkbox"?i.checked:i.type==="number"||["minimo","max_tiros"].includes(k)?+i.value:i.value;await enviar("/api/config",{highlights:{...HC(),[k]:v}});i.blur()};
 async function criarH(juntar){const jogadas=prontasH().map(j=>j.map(k=>k.t));if(!jogadas.length)return;const r=await enviar("/api/highlight",{video:$("hlive").value,jogadas,juntar});if(!r)return;escolhidas.clear();for(const n of document.querySelectorAll(".jogada.sim")){n.classList.remove("sim");n.querySelector("input").checked=false}contarH();$("hmsg").textContent="Montando. Aparece em Seus highlights, no fim desta tela."}
+$("htirar").onclick=()=>{const ks=prontasH().flatMap(j=>j.todas);escolhidas.clear();lixoH(ks,"descartar")};
 $("hcada").onclick=()=>criarH(false);$("hjuntar").onclick=()=>criarH(true);
 
 // ---- editor do clipe. Tudo guarda o tempo da gravação; tirar um pedaço nunca desloca texto, zoom ou música
@@ -858,7 +871,6 @@ $("quadro").onpointerup=()=>origem=null;
 $("pos").onchange=carregarQuadro;$("limpar").onclick=async()=>{if(!armado){$("limpar").textContent=`Confirmar: descartar ${emRevisao.length}`;$("limpar").classList.add("forte");armado=setTimeout(desarmar,5000);return}
   const ids=[...emRevisao];desarmar();await enviar("/api/descartar_todos",{ids})};
 $("limparduvidas").onclick=()=>enviar("/api/descartar_todos",{ids:naDuvida});
-$("voltar").onclick=()=>enviar("/api/recuperar_todos",{ids:noLixo});
 $("irbuscar").onclick=()=>abrir("buscar");
 function salvo(b,ok){if(!ok)return;const t=b.textContent;b.textContent="Salvo";setTimeout(()=>b.textContent=t,1500)}
 $("salvarcam").onclick=async e=>{const b=e.target;salvo(b,await enviar("/api/config",{webcam:area,posicao_jogo:+$("jogo").value}))};

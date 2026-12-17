@@ -75,6 +75,7 @@ A aba **Highlights** é separada dos clipes por voz. Escolha uma live e clique e
 
 - **Filtros:** só headshot, kills por jogada e tiros por kill. O número de tiros é uma estimativa.
 - **Assistir:** clique no play de cada jogada.
+- **Descartar:** marque as que não quer e clique em **Descartar**. Elas vão para a lixeira, no fim da lista, de onde você recupera ou exclui de vez.
 - **Criar:** marque as que quiser e escolha **Criar um vídeo de cada** ou **Juntar em um vídeo**. Depois é só **Editar** e **Postar**.
 - **Como os highlights saem:** tempo antes e depois, enquadramento, zoom na kill e busca automática no fim da live.
 

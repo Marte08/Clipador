@@ -69,6 +69,17 @@ Teclas: espaço toca, S divide, Delete tira, setas andam, Ctrl+Z desfaz.
 
 Clique em **Salvar e montar** para refazer o vídeo. O TikTok pode tirar o som de vídeos com música comercial; para usar uma música do próprio TikTok, escolha na hora de postar.
 
+### Highlights (Valorant)
+
+A aba **Highlights** é separada dos clipes por voz. Escolha uma live e clique em **Procurar minhas kills**. O Clipador lê o canto da tela em que o jogo mostra quem matou quem, acha as kills em que aparece "Me" e marca quais foram de headshot.
+
+- **Filtros:** só headshot, kills por jogada e tiros por kill. O número de tiros é uma estimativa.
+- **Assistir:** clique no play de cada jogada.
+- **Criar:** marque as que quiser e escolha **Criar um vídeo de cada** ou **Juntar em um vídeo**. Depois é só **Editar** e **Postar**.
+- **Como os highlights saem:** tempo antes e depois, enquadramento, zoom na kill e busca automática no fim da live.
+
+Funciona só com Valorant, com a lista de kills visível no canto superior direito.
+
 ### Buscar cena
 
 Esqueceu de falar "clipa"? Na aba **Buscar cena**, escolha a live e escreva algo que foi falado na cena, ou o horário dela (1:23:40). Também dá para assistir à live ali mesmo, pular pela régua e clicar em **Criar clipe deste momento**. Veja o trecho, ajuste o começo e o fim e clique em **Criar clipe**.

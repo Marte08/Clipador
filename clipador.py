@@ -32,7 +32,8 @@ import imageio_ffmpeg
 import requests
 
 RAIZ = Path(__file__).resolve().parent
-DADOS, CLIPES, APROVADOS, MUSICAS = RAIZ / "dados", RAIZ / "clipes", RAIZ / "aprovados", RAIZ / "musicas"
+DADOS, CLIPES, APROVADOS, MUSICAS, MONTAGENS = RAIZ / "dados", RAIZ / "clipes", RAIZ / "aprovados", RAIZ / "musicas", \
+    RAIZ / "montagens"
 PORTA = 8765
 REPOSITORIO = "Marte08/Clipador"
 REINICIAR = 42                   # código de saída que faz o iniciar.bat abrir o programa de novo
@@ -66,6 +67,11 @@ CONFIG_PADRAO = {
     "texto_canal": "",           # vazio usa kick.com/ e o canal
     "texto_baixo": "Live todos os dias à noite",
     "hashtags": "#kick #clipes #gameplay",
+    "highlights": {              # aba Highlights, separada dos clipes por voz
+        "so_hs": True, "minimo": 1, "max_tiros": 0,      # 0 = sem limite
+        "antes": 4, "depois": 1.5, "juntar": 12,         # segundos; juntar = kills próximas viram uma jogada
+        "cortar": True, "zoom": True, "formato": "jogo", "auto": False,
+        "hashtags": "#valorant #highlights #headshot"},
     "modelo": "auto",            # auto, small, medium, large-v3-turbo, large-v3
     "gpu": "auto",               # auto usa a placa NVIDIA se ela funcionar; False força o processador
     "idioma": "pt",
@@ -127,6 +133,12 @@ def listar_videos():
         return {}
     arquivos = [p for p in pasta.iterdir() if p.suffix.lower() in EXTENSOES]
     return {p.name: p for p in sorted(arquivos, key=lambda p: -p.stat().st_mtime)}
+
+
+def gravacao(nome):
+    """Uma gravação da pasta ou uma montagem de highlights, que não aparece entre as lives."""
+    montada = MONTAGENS / Path(nome).name
+    return listar_videos().get(nome) or (montada if montada.is_file() else None)
 
 
 def duracao(video):
@@ -659,7 +671,7 @@ def formatos_de(escolha):
 
 
 def criar_clipe(video, t, palavras, cfg, total, trecho=None, formato=None, origem="voz", zooms=None,
-                montagem=None, correcoes=None):
+                montagem=None, correcoes=None, extras=None):
     """Monta o clipe. Sem trecho, usa os segundos anteriores ao momento t."""
     fim = trecho[1] if trecho else max(1, t - cfg["margem_gatilho"])
     inicio = trecho[0] if trecho else max(0, fim - cfg["segundos_antes"])
@@ -680,7 +692,7 @@ def criar_clipe(video, t, palavras, cfg, total, trecho=None, formato=None, orige
               origem=origem, ouvido=ouvido, abertura=abertura, zooms=zooms,
               zoom_manual=manual, telas=any(telas_do_clipe(cfg, f, None)),
               **({"montagem": montagem, "dura": round(no_clipe(fim, montagem["partes"]), 1)} if montagem else {}),
-              **({"correcoes": correcoes} if correcoes else {}))
+              **({"correcoes": correcoes} if correcoes else {}), **(extras or {}))
 
 
 def segunda_escuta(video, total, cfg, cache, achados):
@@ -715,7 +727,8 @@ def processar(nome, caprichar=False, recuperar=False):
     def montar(t, origem, fala):
         """"novo", "voltou" ou None, quando o clipe já existe ou você já descartou."""
         fim = t - cfg["margem_gatilho"]
-        iguais = {k: c for k, c in estado()["clipes"].items() if c["video"] == nome and (
+        iguais = {k: c for k, c in estado()["clipes"].items()
+                  if c["video"] == nome and c.get("origem") != "highlight" and (
             abs(t - c["gatilho"]) < 2 if c.get("origem", "voz") in ("voz", "duvida") else abs(fim - c["fim"]) < 2)}
         if not iguais:
             try:
@@ -756,6 +769,106 @@ def processar(nome, caprichar=False, recuperar=False):
           voltaram=feitos.count("voltou"), duvidas=sorted(duvidas)[:60])
     if falhas:
         trabalho["erro"] = f"{len(falhas)} clipe(s) falharam ao montar. {falhas[0]}"
+
+
+def procurar_jogadas(nome):
+    """Acha as suas kills na live e guarda. Agrupar e filtrar é na página, sem ler o vídeo de novo."""
+    import jogadas
+    mudar("videos", nome, kills_situacao="fazendo")
+    try:
+        kills = jogadas.procurar(listar_videos()[nome], lambda p: trabalho.update(
+            texto=f"Procurando suas kills: {p:.0%}", progresso=p))
+        mudar("videos", nome, kills=kills, kills_situacao="pronto")
+    except Exception:
+        mudar("videos", nome, kills_situacao="erro")
+        raise
+
+
+def trechos_da_jogada(kills, total, h):
+    """O que fica no vídeo: um pouco antes e depois de cada kill, tirando o tempo parado no meio."""
+    partes = []
+    for n, t in enumerate(kills):
+        a, b = max(0, t - (h["antes"] if n == 0 else min(h["antes"], 2.5))), min(total, t + h["depois"])
+        if partes and (a <= partes[-1][1] + 0.5 or not h["cortar"]):
+            partes[-1][1] = max(b, partes[-1][1])
+        else:
+            partes.append([a, b])
+    return [[round(a, 2), round(b, 2)] for a, b in partes]
+
+
+def unir_trechos(video, pedacos):
+    """Junta trechos distantes da live em uma gravação só, com folga em volta para você ajustar no editor."""
+    destino = MONTAGENS / f"montagem_{secrets.token_hex(4)}.mp4"
+    with av.open(str(video)) as c:
+        taxa = min(60, round(float(c.streams.video[0].average_rate or 30)) or 30)
+    entradas, filtro = [], ""
+    for n, (a, b) in enumerate(pedacos):
+        base = max(0, a - 8)      # mesmo cuidado do clipe: imagem e som cortados pelo mesmo relógio
+        corte = f"start={a - base:.3f}:end={b - base:.3f}"
+        entradas += ["-ss", f"{base:.3f}", "-t", f"{b - base + 0.5:.3f}", "-i", str(video.resolve())]
+        filtro += (f"[{n}:v]fps={taxa}:start_time=0,settb=1/{taxa},trim={corte},setpts=PTS-{a - base:.3f}/TB,"
+                   f"scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:-1:-1,setsar=1,format=yuv420p[v{n}];"
+                   f"[{n}:a:0]aresample=48000:async=1:first_pts=0,apad,atrim={corte},asetpts=PTS-{a - base:.3f}/TB,"
+                   f"aformat=sample_fmts=fltp:channel_layouts=stereo[a{n}];")
+    filtro += "".join(f"[v{n}][a{n}]" for n in range(len(pedacos))) + f"concat=n={len(pedacos)}:v=1:a=1[v][a]"
+    tmp = destino.with_suffix(".parcial")
+    try:
+        rodar_ffmpeg([*entradas, "-filter_complex", filtro, "-map", "[v]", "-map", "[a]", *codificador(),
+                      "-g", str(taxa), "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-f", "mp4", str(tmp)])
+        os.replace(tmp, destino)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return destino
+
+
+def criar_highlight(nome, lista):
+    """Uma ou mais jogadas (listas de instantes de kill) viram um vídeo, já cortado e pronto para editar."""
+    video, cfg = listar_videos()[nome], config()
+    h = {**CONFIG_PADRAO["highlights"], **cfg["highlights"]}
+    total = duracao(video)
+    conhecidas = {k["t"]: k for k in estado()["videos"].get(nome, {}).get("kills", [])}
+    lista = sorted(sorted(j) for j in lista)
+    kills = [t for j in lista for t in j]
+    trabalho.update(texto="Montando o highlight", progresso=0.2)
+    fala = arquivo_transcricao(video)
+    palavras = json.loads(fala.read_text(encoding="utf-8")) if fala.exists() else []
+    partes = [p for j in lista for p in trechos_da_jogada(j, total, h)]
+    origem = video
+    if len(lista) > 1:
+        pedacos = []
+        for a, b in partes:
+            a, b = round(max(0, a - 2), 2), round(min(total, b + 2), 2)
+            if pedacos and pedacos[-1][0] <= a <= pedacos[-1][1]:
+                pedacos[-1][1] = max(b, pedacos[-1][1])
+            else:
+                pedacos.append([a, b])
+        if sum(b - a for a, b in pedacos) > 175:
+            raise ValueError("São jogadas demais para um vídeo só. Escolha menos: o limite é de uns 3 minutos.")
+        origem = unir_trechos(video, pedacos)
+        inicios = [sum(b - a for a, b in pedacos[:n]) for n in range(len(pedacos))]
+
+        def novo(t):      # instante na live -> instante na montagem
+            return next(i + t - a for i, (a, b) in zip(inicios, pedacos) if a - 0.01 <= t <= b + 0.01)
+        palavras = [[round(i + p[0] - a, 2), round(i + p[1] - a, 2), *p[2:]] for i, (a, b) in zip(inicios, pedacos)
+                    for p in palavras if a <= p[0] and p[1] <= b]
+        gravar(arquivo_transcricao(origem), palavras)
+        partes = [[round(novo(a), 2), round(novo(b), 2)] for a, b in partes]
+        instantes = [round(novo(t), 2) for t in kills]
+        total = duracao(origem)
+    else:
+        instantes = kills
+    partes = [[a, min(b, total)] for a, b in partes]
+    inicio, fim = partes[0][0], partes[-1][1]
+    if fim - inicio > 180:
+        raise ValueError("Essa jogada passa de 3 minutos. Diminua o tempo para juntar kills.")
+    formato = "tela" if h["formato"] == "tela" else "vertical"
+    montagem = conferir_montagem({"partes": [[a, b, 1] for a, b in partes], "legenda": {"ligada": False},
+                                  "quadro": "jogo" if h["formato"] == "jogo" else "dividido"}, inicio, fim, formato, cfg)
+    zooms = [[round(max(inicio, t - 0.1), 2), round(min(fim, t + 0.8), 2)] for t in instantes] if h["zoom"] else []
+    hs = sum(bool(conhecidas.get(t, {}).get("hs")) for t in kills)
+    titulo = f"{len(kills)} kill{'s' if len(kills) > 1 else ''}, {hs} HS"
+    criar_clipe(origem, inicio, palavras, {**cfg, "hashtags": h["hashtags"]}, total, (inicio, fim), formato, "highlight",
+                zooms[:20], montagem, extras={"titulo": titulo, "live": nome, "kills": kills})
 
 
 def fala_do_clipe(video, inicio, fim):
@@ -849,7 +962,7 @@ def previa_do_editor(video, a, b):
 def edicao(chave):
     """Tudo de que o editor precisa: o trecho com folga dos dois lados, a fala e a montagem atual."""
     c = estado()["clipes"][chave]
-    video = listar_videos().get(c["video"])
+    video = gravacao(c["video"])
     if not video:
         raise ValueError("A gravação original não está mais na pasta, então não dá para editar este clipe.")
     cfg, formato = config(), c.get("formato", "vertical")
@@ -866,7 +979,7 @@ def edicao(chave):
 
 def ajustar(chave, inicio, fim, telas=None, zooms=None, correcoes=None, montagem=None):
     c = estado()["clipes"][chave]
-    video = listar_videos().get(c["video"])
+    video = gravacao(c["video"])
     if not video:
         raise RuntimeError("A gravação original não está mais na pasta, então não dá para refazer o corte.")
     trabalho.update(texto="Montando a edição", progresso=0.3)
@@ -1004,7 +1117,7 @@ def buscar_cena(video, texto):
 
 
 def criar_da_pagina(video, inicio, fim, formato, palavras=None, origem="busca", zooms=None, montagem=None,
-                    correcoes=None):
+                    correcoes=None, extras=None):
     """Monta na hora um clipe pedido na página."""
     if not (inicio >= 0 and 3 <= fim - inicio <= 180):
         raise ValueError("O clipe precisa ter entre 3 e 180 segundos.")
@@ -1018,7 +1131,7 @@ def criar_da_pagina(video, inicio, fim, formato, palavras=None, origem="busca", 
             except ValueError:
                 palavras = ouvir(video, inicio, fim, cfg) if formato != "tela" and cfg["legendas"] else []
         criar_clipe(video, round(inicio, 1), palavras, cfg, total, (inicio, min(fim, total)), formato, origem,
-                    zooms, montagem, correcoes)
+                    zooms, montagem, correcoes, extras)
     finally:
         criando.discard(marca)
 
@@ -1196,6 +1309,8 @@ def acompanhar(video, terminou):
         aovivo.update(gravando=False, video="", texto="")
         if pos:      # com a live encerrada, escuta tudo de novo com calma
             enfileirar_video(nome)
+            if config()["highlights"].get("auto"):
+                pedir_kills(nome)
 
 
 def gravacao_em_andamento():
@@ -1478,7 +1593,7 @@ def publicar(chave, destinos):
 
 # ---------------------------------------------------------------- atualização pelo GitHub
 
-PROTEGIDAS = {"dados", "gravacoes", "clipes", "aprovados", "musicas", ".venv"}
+PROTEGIDAS = {"dados", "gravacoes", "clipes", "aprovados", "musicas", "montagens", ".venv"}
 
 
 def arquivos_do_pacote(pacote):
@@ -1590,15 +1705,26 @@ def trabalhador():
         trabalho.update(texto="Começando", progresso=0, erro="")
         try:
             {"processar": processar, "ajustar": ajustar, "publicar": publicar,
-             "tiktok": publicar_tiktok}[tipo](chave, *args)
+             "tiktok": publicar_tiktok,
+             "kills": procurar_jogadas, "highlight": criar_highlight}[tipo](chave, *args)
         except Exception as e:
             traceback.print_exc()
             trabalho["erro"] = str(e)
             if tipo == "processar":
                 mudar("videos", chave, situacao="erro")
-            else:
+            elif tipo not in ("kills", "highlight"):
                 mudar("clipes", chave, situacao="revisar")
         trabalho.update(texto="", progresso=0)
+
+
+def pedir_kills(nome):
+    with trava:
+        if estado()["videos"].get(nome, {}).get("kills_situacao") in ("fila", "fazendo") and (
+                not fila.empty() or trabalho["texto"]):
+            return
+        atual = estado()["videos"].get(nome, {}).get("situacao", "antigo")
+        mudar("videos", nome, situacao=atual, kills_situacao="fila")
+    fila.put(("kills", nome, ()))
 
 
 def enfileirar_video(nome, recuperar=False):
@@ -1698,7 +1824,7 @@ class Pagina(BaseHTTPRequestHandler):
                 campos = {k: q.get(k, "") for k in ("texto_cima", "texto_canal", "texto_baixo")}
                 self.enviar(tela_de_exemplo({**config(), **campos}, q.get("formato", "vertical")), "image/jpeg")
             elif u.path == "/previa":
-                self.enviar(previa(listar_videos()[q["video"]], float(q["inicio"]), float(q["fim"])), "video/mp4")
+                self.enviar(previa(gravacao(q["video"]), float(q["inicio"]), float(q["fim"])), "video/mp4")
             elif m := re.fullmatch(r"/capa/([0-9a-f]{12})\.jpg", u.path):
                 abertura = estado()["clipes"].get(m[1], {}).get("abertura", 0)
                 self.enviar(rodar_ffmpeg(["-ss", str(abertura + 1), "-i", str(CLIPES / f"{m[1]}.mp4"), "-frames:v", "1",
@@ -1804,6 +1930,15 @@ class Pagina(BaseHTTPRequestHandler):
             novo = {k: v for k, v in d.items() if k in CONFIG_PADRAO}
             if "pasta_videos" in novo and not Path(novo["pasta_videos"]).is_dir():
                 raise ValueError("Essa pasta não existe. Copie o caminho completo dela.")
+            if "highlights" in novo:
+                padrao, h = CONFIG_PADRAO["highlights"], novo["highlights"]
+                h = {k: type(v)(h.get(k, v)) for k, v in {**padrao, **config()["highlights"]}.items() if k in padrao}
+                faixa = {"antes": (1, 20), "depois": (0.5, 10), "juntar": (1, 60), "minimo": (1, 5), "max_tiros": (0, 99)}
+                for k, (a, b) in faixa.items():
+                    h[k] = min(b, max(a, h[k]))
+                if h["formato"] not in ("jogo", "vertical", "tela"):
+                    raise ValueError("Formato desconhecido")
+                novo["highlights"] = h
             if "canal" in novo:
                 novo["canal"] = novo["canal"].strip().rstrip("/").rsplit("/", 1)[-1].lstrip("@").lower()
                 if not re.fullmatch(r"[a-z0-9_-]*", novo["canal"]):
@@ -1828,6 +1963,21 @@ class Pagina(BaseHTTPRequestHandler):
             return
         if versao["atualizando"]:
             raise ValueError("O Clipador está atualizando. Tente de novo em alguns segundos.")
+        if rota in ("/api/kills", "/api/highlight"):
+            v = estado()["videos"].get(d["video"], {})
+            if d["video"] not in listar_videos():
+                raise ValueError("Essa gravação não está mais na pasta.")
+            if v.get("situacao") in ("aovivo", "baixando"):
+                raise ValueError("Espere a live ou o download terminar para procurar jogadas.")
+            if rota == "/api/kills":
+                return pedir_kills(d["video"])
+            tem = {k["t"] for k in v.get("kills", [])}
+            lista = [[float(t) for t in j] for j in d["jogadas"] if j]
+            if not lista or any(t not in tem for j in lista for t in j):
+                raise ValueError("Escolha pelo menos uma jogada.")
+            for parte in ([lista] if d.get("juntar") else [[j] for j in lista]):
+                fila.put(("highlight", d["video"], (parte,)))
+            return
         if rota == "/api/processar":
             if d["video"] not in listar_videos():
                 raise ValueError("Vídeo não encontrado")
@@ -1885,7 +2035,7 @@ class Pagina(BaseHTTPRequestHandler):
             videos, quantos = listar_videos(), 0
             with trava:
                 for k, c in estado()["clipes"].items():
-                    if c["situacao"] == "revisar" and c["video"] in videos:
+                    if c["situacao"] == "revisar" and c["video"] in videos and c.get("origem") != "highlight":
                         mudar("clipes", k, situacao="ocupado")
                         fila.put(("ajustar", k, (c["inicio"], c["fim"], None)))
                         quantos += 1
@@ -1902,14 +2052,16 @@ class Pagina(BaseHTTPRequestHandler):
             return edicao(chave)
         if rota == "/api/outro_formato":
             c = estado()["clipes"][chave]
-            video = listar_videos().get(c["video"])
+            video = gravacao(c["video"])
             if not video:
                 raise ValueError("A gravação original não está mais na pasta.")
             outro = "vertical" if c.get("formato") == "tela" else "tela"
             m = c.get("montagem")
             if m:      # o estilo da legenda e o enquadramento são de cada formato
                 m = conferir_montagem({**m, "legenda": None, "quadro": ""}, c["inicio"], c["fim"], outro, config())
-            return criar_da_pagina(video, c["inicio"], c["fim"], outro, montagem=m, correcoes=c.get("correcoes"),
+            dele = {k: c[k] for k in ("titulo", "live", "kills") if k in c}
+            return criar_da_pagina(video, c["inicio"], c["fim"], outro, montagem=m, extras=dele,
+                                   origem="highlight" if c.get("origem") == "highlight" else "busca", correcoes=c.get("correcoes"),
                                    zooms=c["zooms"] if c.get("zoom_manual") else None)
         with trava:
             c = estado()["clipes"][chave]
@@ -1936,7 +2088,7 @@ class Pagina(BaseHTTPRequestHandler):
                 raise ValueError("Este clipe já está sendo processado ou já foi aprovado.")
             if rota == "/api/ajustar":
                 a, b = float(d["inicio"]), float(d["fim"])
-                video = listar_videos().get(c["video"])
+                video = gravacao(c["video"])
                 total = duracao(video) if video else c["total"]      # ao vivo, a gravação continua crescendo
                 if not (0 <= a < b <= total + 1 and 3 <= b - a <= 180):
                     raise ValueError("O clipe precisa ter entre 3 e 180 segundos, dentro da gravação.")
@@ -1965,7 +2117,7 @@ class Pagina(BaseHTTPRequestHandler):
 
 
 def main():
-    for p in (DADOS, CLIPES, APROVADOS, MUSICAS, RAIZ / "gravacoes"):
+    for p in (DADOS, CLIPES, APROVADOS, MUSICAS, MONTAGENS, RAIZ / "gravacoes"):
         p.mkdir(exist_ok=True)
     for nome, padrao in (("config.json", CONFIG_PADRAO), ("credenciais.json", CREDENCIAIS_PADRAO)):
         if not (RAIZ / nome).exists():
@@ -1985,6 +2137,8 @@ def main():
         e = estado()
         for v in e["videos"].values():
             v["situacao"] = "antigo" if v["situacao"] in ("fila", "aovivo", "baixando") else v["situacao"]
+            if v.get("kills_situacao") in ("fila", "fazendo"):
+                v["kills_situacao"] = ""
         for c in e["clipes"].values():
             c["situacao"] = "revisar" if c["situacao"] == "ocupado" else c["situacao"]
         gravar(DADOS / "estado.json", e)
@@ -2005,6 +2159,7 @@ def main():
 if __name__ == "__main__":
     if "--verificar" in sys.argv:      # a atualização usa isto para testar a versão nova
         import faster_whisper  # noqa: F401
+        import jogadas  # noqa: F401
         import streamlink  # noqa: F401
         sys.exit(0)
     main()

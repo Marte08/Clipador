@@ -156,6 +156,16 @@ dialog h2{font-size:23px}
 .musicas button{padding:4px 10px;font-size:14px}
 .passos{margin:0;padding-left:22px;display:grid;gap:8px;max-width:75ch}
 code{background:var(--campo);padding:2px 6px;border-radius:4px;overflow-wrap:anywhere}
+/* highlights */
+.hbusca select,.hfiltro select,.campos select{min-width:0;width:100%;text-overflow:ellipsis}.hbusca{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end;width:100%}
+.hfiltro{display:flex;gap:14px 22px;flex-wrap:wrap;align-items:end}.hfiltro label:has(select){width:170px}.hfiltro label:has([type=checkbox]){color:var(--texto);font-size:15px;padding-bottom:10px}
+#hlista{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:18px}
+.jogada{position:relative;background:var(--painel);border:1px solid var(--linha);border-radius:12px;overflow:hidden}.jogada.sim{border-color:var(--acao);box-shadow:0 0 0 1px var(--acao)}
+.jogada .cena{position:relative;aspect-ratio:16/9;background:#000}.jogada img,.jogada video{width:100%;height:100%;display:block;object-fit:cover}
+.jogada .ver{position:absolute;inset:0;margin:auto;width:50px;height:50px;border-radius:50%;padding:0;display:grid;place-items:center;background:#1a0507c4;border-color:#f7e9e680}.jogada .ver svg{width:20px;height:20px;fill:#fff;margin-left:3px}
+.jogada label{display:flex;gap:11px;align-items:center;padding:12px 14px;cursor:pointer;color:var(--texto)}.jogada label b{display:block;font-family:var(--titulo);font-size:17px;font-weight:600}
+#hfeitos{margin-top:44px;padding-top:28px;border-top:1px solid var(--linha)}
+
 /* editor do clipe */
 #editar{width:min(1560px,calc(100vw - 24px));height:calc(100vh - 24px);overflow:hidden}
 .editor{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;gap:14px;padding:18px 22px}
@@ -190,7 +200,8 @@ code{background:var(--campo);padding:2px 6px;border-radius:4px;overflow-wrap:any
   #nova{margin:12px 0 0}aside{position:static;height:auto;padding:14px}aside::after{display:none}.marca{padding-bottom:12px}
   nav{display:flex;overflow-x:auto}nav button{white-space:nowrap}.pe{padding:12px 4px 0;margin:0}main{padding:22px 16px 70px}
   #editar{overflow:auto}.editor{height:auto;grid-template-rows:none;padding:14px}.emeio{grid-template-columns:minmax(0,1fr)}#ecanvas{max-height:46vh}#epainel{overflow:visible}.elinha{max-height:none;grid-template-columns:50px minmax(0,1fr)}.ezoomlt{margin-left:0}
-  .busca,.achado-linha,.telas,.live .linha2,.postar{grid-template-columns:minmax(0,1fr)}.telas>div:first-child{max-width:170px}.postar video{position:static;max-height:40vh}
+  .hbusca label{min-width:0}.hfiltro label:has(select){width:calc(50% - 11px)}
+  .hbusca,.busca,.achado-linha,.telas,.live .linha2,.postar{grid-template-columns:minmax(0,1fr)}.telas>div:first-child{max-width:170px}.postar video{position:static;max-height:40vh}
   .grade{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}.grade.deitados{grid-template-columns:minmax(0,1fr)}.acoes{flex-wrap:wrap}.acoes>:first-child{flex-basis:100%}}
 </style>
 <script>try{if(localStorage.aparencia==="claro")document.documentElement.classList.add("claro")}catch{}</script>
@@ -200,6 +211,7 @@ code{background:var(--campo);padding:2px 6px;border-radius:4px;overflow-wrap:any
   <div class="marca"><img id="logo" alt="" width="54" height="54"><h1>Clipador<br>Marte08</h1></div>
   <nav role="tablist" aria-orientation="vertical">
     <button role="tab" data-aba="clipes"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M10 9.2v5.6l4.8-2.8z"/></svg>Clipes<span class="conta" id="conta" hidden></span></button>
+    <button role="tab" data-aba="highlights"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5"/></svg>Highlights<span class="conta" id="contah" hidden></span></button>
     <button role="tab" data-aba="buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>Buscar cena</button>
     <button role="tab" data-aba="lives"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.6"/><path d="M6.8 17.2a7.4 7.4 0 0 1 0-10.4M17.2 6.8a7.4 7.4 0 0 1 0 10.4M4 20a11.3 11.3 0 0 1 0-16M20 4a11.3 11.3 0 0 1 0 16"/></svg>Lives</button>
     <button role="tab" data-aba="layout"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="2.5"/><path d="M6 9h12M9.5 13.5h5M9.5 16.5h5"/></svg>Layout</button>
@@ -264,6 +276,24 @@ code{background:var(--campo);padding:2px 6px;border-radius:4px;overflow-wrap:any
         <div class="campos" style="width:100%"><label>Trocar o quadro mostrado<input type="range" id="pos" min="0" max="0.98" step="0.02" value="0.5"></label>
         <label>Parte do jogo que aparece, da esquerda para a direita<input type="range" id="jogo" min="0" max="1" step="0.05"></label></div>
         <button class="forte" id="salvarcam">Salvar posição</button></div></div>
+  </section>
+
+  <section id="aba-highlights" hidden>
+    <div class="cabeca"><div><h2>Highlights</h2><p class="suave">Acha as suas kills no Valorant e transforma as melhores em vídeo. Não mexe nos clipes por voz.</p></div></div>
+    <div class="grupo"><div class="hbusca"><label>Live<select id="hlive"></select></label><button class="forte" id="hprocurar">Procurar minhas kills</button></div><p id="hmsg" class="suave"></p>
+      <details style="width:100%"><summary>Como os highlights saem</summary><div class="campos" style="margin-top:14px">
+        <label>Segundos antes da kill<input type="number" data-h="antes" min="1" max="20" step="0.5"></label><label>Segundos depois da kill<input type="number" data-h="depois" min="0.5" max="10" step="0.5"></label>
+        <label>Kills com até tantos segundos entre elas viram uma jogada<input type="number" data-h="juntar" min="1" max="60"></label><label>Enquadramento<select data-h="formato"><option value="jogo">Em pé, só o jogo</option><option value="vertical">Em pé, webcam e jogo</option><option value="tela">Tela cheia</option></select></label>
+        <label>Hashtags<input data-h="hashtags"></label></div>
+        <div class="opcoes" style="margin-top:16px"><label><input type="checkbox" data-h="cortar"> Tirar o tempo parado entre as kills</label><label><input type="checkbox" data-h="zoom"> Zoom no instante da kill</label><label><input type="checkbox" data-h="auto"> Procurar sozinho quando a live terminar</label></div></details></div>
+    <div id="hachadas" hidden><div class="hfiltro"><label><input type="checkbox" data-h="so_hs"> Só kills de headshot</label>
+        <label>Kills por jogada<select data-h="minimo"><option value="1">1 ou mais</option><option value="2">2 ou mais</option><option value="3">3 ou mais</option><option value="4">4 ou mais</option></select></label>
+        <label>Tiros por kill<select data-h="max_tiros"><option value="0">Tanto faz</option><option value="3">Até 3</option><option value="5">Até 5</option><option value="8">Até 8</option></select></label>
+        <label>Ordem<select id="hordem"><option value="melhores">Melhores primeiro</option><option value="hora">Horário</option></select></label></div>
+      <div class="fila entre" style="margin:18px 0 12px"><p id="hquantas" class="suave"></p><div class="fila"><button id="hcada">Criar um vídeo de cada</button><button class="forte" id="hjuntar">Juntar em um vídeo</button></div></div>
+      <div id="hlista"></div></div>
+    <div id="hfeitos" hidden><div class="cabeca"><h2>Seus highlights</h2></div><div id="clipesh" class="grade"></div></div>
+    <details id="hlixo" hidden style="margin-top:34px"><summary id="hlixotitulo"></summary><div id="hdescartados"></div></details>
   </section>
 
   <section id="aba-ajustes" hidden>
@@ -373,9 +403,10 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape")document.querySelect
 let falando=null,naDuvida=[],emRevisao=[],noLixo=[],armado=0;
 function desarmar(){clearTimeout(armado);armado=0;$("limpar").textContent="Descartar todos";$("limpar").classList.remove("forte")}
 const emDuvida=c=>c.origem==="duvida"&&c.situacao!=="aprovado"&&c.situacao!=="descartado";
+const montar=c=>{const s=JSON.stringify([c,E.plataformas]),g=cartoes.get(c.id);if(g?.s===s)return g.n;const n=cartao(c);cartoes.set(c.id,{s,n});return n};
 function cartao(c){
-  const tela=c.formato==="tela",revisar=c.situacao==="revisar",corpo=el("div",{className:"corpo"},el("div",{},el("h3",{className:"uma",textContent:`Clipe aos ${relogio(c.inicio)}`}),
-    el("p",{className:"peq suave uma",title:`${nomeLive(c.video)}${c.ouvido?`. Ouvi “${c.ouvido}”`:""}`,textContent:c.ouvido?`Ouvi “${c.ouvido}”`:nomeLive(c.video)})));
+  const tela=c.formato==="tela",revisar=c.situacao==="revisar",corpo=el("div",{className:"corpo"},el("div",{},el("h3",{className:"uma",textContent:c.titulo||`Clipe aos ${relogio(c.inicio)}`}),
+    el("p",{className:"peq suave uma",title:`${nomeLive(c.live||c.video)}${c.ouvido?`. Ouvi “${c.ouvido}”`:""}`,textContent:c.ouvido?`Ouvi “${c.ouvido}”`:c.live?`${nomeLive(c.live)}, aos ${relogio(c.kills[0])}`:nomeLive(c.video)})));
   const video=el("video",{src:`/clipe/${c.id}.mp4?v=${c.versao}`,preload:"none",playsInline:true,poster:`/capa/${c.id}.jpg?v=${c.versao}`});
   const ver=el("button",{className:"ver",ariaLabel:"Assistir ao clipe",innerHTML:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg>',onclick:()=>{document.querySelectorAll(".midia video").forEach(x=>x!==video&&x.pause());ver.hidden=true;dur.hidden=true;video.controls=true;video.play().catch(()=>{})}});
   const dur=el("span",{className:"dura",textContent:relogio(c.dura??c.fim-c.inicio)});
@@ -398,7 +429,7 @@ function cartao(c){
   corpo.append(el("div",{className:"acoes"},principal,...(editar?[editar]:[]),menu([principal===tiktok?link("botao","Baixar vídeo"):tiktok,
     revisar&&!tela&&E.plataformas.instagram&&!c.envios.instagram?.ok?el("button",{textContent:"Publicar no Instagram",onclick:()=>aprovar(["instagram"])}):null,
     revisar?el("button",{textContent:"Salvar na pasta",onclick:()=>aprovar([])}):null,
-    el("button",{textContent:tela?"Criar versão para TikTok":"Criar versão em tela cheia",onclick:()=>{avisar("");enviar("/api/outro_formato",{id:c.id})}}),
+    c.origem==="highlight"&&!revisar?null:el("button",{textContent:tela?"Criar versão para TikTok":"Criar versão em tela cheia",onclick:()=>{avisar("");enviar("/api/outro_formato",{id:c.id})}}),
     revisar?el("button",{textContent:"Descartar",onclick:()=>enviar("/api/descartar",{id:c.id})}):null])));
   return caixa}
 
@@ -428,7 +459,7 @@ function regua(v,extras=[],clicar,toca){
   const d=v.duracao||1,passo=d>7200?1800:d>2400?600:d>600?300:60;
   const n=el("div",{className:"regua"+(clicar?" clicavel":""),style:`--passo:${passo/d*100}%`});
   const marca=(a,b,cls,t)=>n.append(el("i",{className:cls,title:t,style:`left:${a/d*100}%;width:${Math.max(0,(b-a)/d*100)}%`}));
-  for(const c of E.clipes)if(c.video===v.nome&&c.situacao!=="descartado")marca(c.inicio,c.fim,"",`Clipe aos ${relogio(c.inicio)}`);
+  for(const c of E.clipes)if(c.origem!=="highlight"&&c.video===v.nome&&c.situacao!=="descartado")marca(c.inicio,c.fim,"",`Clipe aos ${relogio(c.inicio)}`);
   for(const a of extras)marca(a.inicio,a.fim,"achado",`Resultado aos ${relogio(a.inicio)}`);
   if(toca){const a=el("i",{className:"agora"});n.append(a);toca.avisa=t=>a.style.left=t/d*100+"%";toca.avisa(toca.pos())}
   if(clicar){let esp=null,rel;n.onpointerleave=()=>{clearTimeout(rel);esp?.remove();esp=null};
@@ -448,7 +479,7 @@ function linhaLive(v){
     el("div",{className:"fila"},el("button",{textContent:"Buscar cena",onclick:()=>{$("buscalive").value=v.nome;trocarLive();abrir("buscar");$("texto").focus()}}),
       el("button",{className:v.situacao==="pronto"?"":"forte",textContent:v.situacao==="pronto"?"Procurar de novo":"Gerar clipes",disabled:parado,onclick:()=>enviar("/api/processar",{video:v.nome})})));
   const duvidas=v.duvidas?.length&&toca?el("details",{},el("summary",{textContent:`Trechos em dúvida (${v.duvidas.length}): pareceram um pedido de clipe. Os mais prováveis já estão na aba Clipes`}),
-    el("div",{},...v.duvidas.map(([t,dito])=>{const feito=E.clipes.some(c=>c.video===v.nome&&c.situacao!=="descartado"&&c.inicio<=t&&c.fim>=t-3);
+    el("div",{},...v.duvidas.map(([t,dito])=>{const feito=E.clipes.some(c=>c.origem!=="highlight"&&c.video===v.nome&&c.situacao!=="descartado"&&c.inicio<=t&&c.fim>=t-3);
       return el("div",{className:"duvida"},el("span",{textContent:`${relogio(t)}: “${dito}”`}),el("button",{textContent:"Ouvir",onclick:()=>toca.ouvir(Math.max(0,t-5))}),
         el("button",{textContent:feito?"Clipe criado":"Criar clipe",disabled:feito,onclick:e=>fazendo(e.target,"Criando",()=>enviar("/api/clipar",{video:v.nome,inicio:Math.max(0,t-E.config.segundos_antes),fim:Math.max(3,t-.3),formato:E.config.formato}))}))}))):null;
   const n=el("article",{className:"live"},...[toca?el("div",{className:"linha2"},toca.n,dados):dados,toca?regua(v,[],toca.ir,toca):null,duvidas].filter(Boolean));return n}
@@ -485,7 +516,7 @@ $("formbusca").onsubmit=async e=>{e.preventDefault();const v=liveBusca(),t=$("te
 function montarEscolha(id,valor){$(id).replaceChildren(...Object.entries(FORMATOS).map(([k,t])=>el("label",{},el("input",{type:"radio",name:id,value:k,checked:k===valor}),t)))}
 const escolhido=id=>$(id).querySelector(":checked").value;
 function abrir(a){for(const b of document.querySelectorAll("nav button")){const s=b.dataset.aba===a;b.setAttribute("aria-selected",s);$("aba-"+b.dataset.aba).hidden=!s}
-  tocando?.soltar();if(a==="layout"){prepararCam();mostrarTelas()};scrollTo(0,0)}
+  tocando?.soltar();if(a==="layout"){prepararCam();mostrarTelas()}if(a!=="highlights")pararJogada();scrollTo(0,0)}
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>abrir(b.dataset.aba));
 
 function mostrarArea(){$("area").hidden=!area;if(!area)return;const [x,y,w,h]=area;Object.assign($("area").style,{left:x*100+"%",top:y*100+"%",width:w*100+"%",height:h*100+"%"})}
@@ -515,19 +546,19 @@ async function atualizar(){
     $("agoraformato").replaceChildren(...Object.entries(FORMATOS).map(([k,n])=>el("option",{value:k,textContent:n})));$("agoraformato").value=E.config.formato;
     abrir(location.hash==="#ajustes"?"ajustes":"clipes");if(location.hash==="#ajustes"){history.replaceState(null,"","/");$("grupotiktok").scrollIntoView()}}
   if(mudou("clipes",[E.clipes,E.plataformas,filtroAtual])){
-    const tipo=c=>c.formato==="tela"?"tela":"vertical",todos=E.clipes.filter(c=>c.situacao!=="descartado"),fora=E.clipes.filter(c=>c.situacao==="descartado");
+    const tipo=c=>c.formato==="tela"?"tela":"vertical",meus=E.clipes.filter(c=>c.origem!=="highlight"),todos=meus.filter(c=>c.situacao!=="descartado"),fora=meus.filter(c=>c.situacao==="descartado");
     const quantos=k=>todos.filter(c=>tipo(c)===k).length;if(!filtroAtual)filtroAtual=quantos("vertical")||!quantos("tela")?"vertical":"tela";
     const vistos=todos.filter(c=>tipo(c)===filtroAtual),vivos=vistos.filter(c=>!emDuvida(c)),incertos=vistos.filter(emDuvida);
     $("filtro").replaceChildren(...["vertical","tela"].map(k=>el("label",{},el("input",{type:"radio",name:"filtro",value:k,checked:k===filtroAtual,onchange:()=>{filtroAtual=k;atualizar()}}),`${FORMATOS[k]} (${quantos(k)})`)));
     for(const g of ["clipes","clipesduvida"])$(g).classList.toggle("deitados",filtroAtual==="tela");
     // o bloco tem a largura dos clipes: título, filtro e vídeos ficam sempre alinhados
     const larg=filtroAtual==="tela"?420:260;$("aba-clipes").style.maxWidth=vistos.length?Math.max(520,Math.max(vivos.length,incertos.length)*(larg+20)-20)+"px":"";
-    const montar=c=>{const s=JSON.stringify([c,E.plataformas]),g=cartoes.get(c.id);if(g?.s===s)return g.n;const n=cartao(c);cartoes.set(c.id,{s,n});return n};
     sincronizar($("clipes"),vivos.map(montar));sincronizar($("clipesduvida"),incertos.map(montar));$("duvidosos").hidden=!incertos.length;naDuvida=incertos.filter(c=>c.situacao==="revisar").map(c=>c.id);$("limparduvidas").hidden=naDuvida.length<2;
     emRevisao=vivos.filter(c=>c.situacao==="revisar").map(c=>c.id);noLixo=fora.map(c=>c.id);$("limpar").hidden=emRevisao.length<2;$("voltar").hidden=fora.length<2;desarmar();
     $("vazio").hidden=vivos.length>0;const n=todos.filter(c=>c.situacao==="revisar").length;$("conta").hidden=!n;$("conta").textContent=n;
     $("lixo").hidden=!fora.length;$("lixotitulo").textContent=`Descartados (${fora.length})`;
     $("descartados").replaceChildren(...fora.map(c=>el("div",{className:"item"},el("span",{textContent:`${nomeLive(c.video)}, aos ${relogio(c.inicio)}`}),el("button",{textContent:"Recuperar",onclick:()=>enviar("/api/recuperar",{id:c.id})}))))}
+  desenharHighlights();
   if(mudou("lives",[E.videos,E.clipes.map(c=>[c.id,c.situacao,c.inicio,c.fim]),E.config.gatilhos])){
     sincronizar($("videos"),E.videos.map(v=>{const s=JSON.stringify([{...v,mb:v.situacao==="baixando"?v.mb:0,duracao:v.situacao==="aovivo"?Math.floor(v.duracao/300):v.duracao},E.config.gatilhos[0],E.clipes.filter(c=>c.video===v.nome).map(c=>[c.id,c.situacao,c.inicio,c.fim])]),g=linhas.get(v.nome);
       if(g?.s===s)return g.n;const n=linhaLive(v);linhas.set(v.nome,{s,n});return n}));$("semvideo").hidden=E.videos.length>0;desenharRegua()}
@@ -540,6 +571,46 @@ async function atualizar(){
       p.tiktok_configurado?"Chaves salvas. Falta entrar na sua conta.":"Não conectada. Sem conectar, você ainda pode postar pelo site do TikTok com um clique em cada clipe.");
     $("tiktokconectar").hidden=p.tiktok||!p.tiktok_configurado;$("tiktoksair").hidden=!p.tiktok;$("tiktokguia").open=!p.tiktok_configurado}
 }
+
+// ---- highlights: agrupar, filtrar e escolher é tudo aqui; o programa só lê o vídeo uma vez
+const HC=()=>E.config.highlights,campoH=k=>document.querySelector(`[data-h="${k}"]`),escolhidas=new Set();let jogadaTocando=null,listaH=[];
+const liveH=()=>E?.videos.find(v=>v.nome===$("hlive").value);
+function jogadasDe(v){const h=HC(),g=[];
+  // a jogada é formada com todas as kills; o filtro de HS tira kills, não quebra a sequência
+  for(const k of v.kills||[]){const u=g.at(-1);if(u&&k.t-u.at(-1).t<=h.juntar)u.push(k);else g.push([k])}
+  return g.map(j=>j.filter(k=>(!h.so_hs||k.hs)&&(!h.max_tiros||k.tiros&&k.tiros<=h.max_tiros))).filter(j=>j.length>=h.minimo)}
+function pararJogada(){if(!jogadaTocando)return;const {n,volta}=jogadaTocando;jogadaTocando=null;n.replaceChildren(...volta)}
+const chaveJ=j=>j.map(k=>k.t).join();
+function cartaoJogada(v,j){const ch=chaveJ(j),hs=j.filter(k=>k.hs).length,tiros=j.every(k=>k.tiros)?j.reduce((s,k)=>s+k.tiros,0):0,h=HC();
+  const cena=el("div",{className:"cena"}),ver=el("button",{className:"ver",title:"Assistir",ariaLabel:"Assistir à jogada"});ver.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>';
+  const foto=el("img",{loading:"lazy",alt:"",src:`/quadro?video=${encodeURIComponent(v.nome)}&t=${j[0].t.toFixed(1)}`});cena.append(foto,ver);
+  ver.onclick=()=>{pararJogada();tocando?.soltar();const x=el("video",{controls:true,autoplay:true,playsInline:true,src:`/previa?video=${encodeURIComponent(v.nome)}&inicio=${Math.max(0,j[0].t-h.antes)}&fim=${Math.min(v.duracao,j.at(-1).t+h.depois)}`});jogadaTocando={n:cena,volta:[foto,ver]};cena.replaceChildren(x)};
+  const marca=el("input",{type:"checkbox",checked:escolhidas.has(ch),onchange:()=>{marca.checked?escolhidas.add(ch):escolhidas.delete(ch);n.classList.toggle("sim",marca.checked);contarH()}});
+  const n=el("article",{className:"jogada"+(escolhidas.has(ch)?" sim":"")},cena,el("label",{},marca,el("span",{},el("b",{textContent:`${j.length} kill${j.length>1?"s":""}, ${hs} HS`}),
+    el("span",{className:"peq suave",textContent:`Aos ${relogio(j[0].t)}${tiros?`, cerca de ${tiros} tiro${tiros>1?"s":""}`:""}`}))));return n}
+const prontasH=()=>listaH.filter(j=>escolhidas.has(chaveJ(j)));
+function contarH(){const n=prontasH().length;$("hquantas").textContent=listaH.length?`${listaH.length} jogada${listaH.length>1?"s":""}${n?`, ${n} escolhida${n>1?"s":""}`:". Marque as que você quer"}`:"Nenhuma jogada com esses filtros.";
+  $("hcada").disabled=!n;$("hjuntar").disabled=n<2}
+function desenharHighlights(){const vs=E.videos.filter(v=>v.duracao&&!["aovivo","baixando"].includes(v.situacao));
+  if(mudou("hlives",vs.map(v=>v.nome))){const a=$("hlive").value;$("hlive").replaceChildren(...vs.map(v=>el("option",{value:v.nome,textContent:nomeLive(v.nome)})));if(vs.some(v=>v.nome===a))$("hlive").value=a}
+  if(mudou("hcfg",HC()))for(const i of document.querySelectorAll("[data-h]"))if(i!==document.activeElement){if(i.type==="checkbox")i.checked=HC()[i.dataset.h];else i.value=HC()[i.dataset.h]}
+  const v=liveH(),s=v?.kills_situacao,ocupada=s==="fila"||s==="fazendo";
+  $("hprocurar").disabled=!v||ocupada;$("hprocurar").textContent=ocupada?"Procurando":v?.kills?"Procurar de novo":"Procurar minhas kills";
+  $("hmsg").className=s==="erro"?"erro":"suave";
+  $("hmsg").textContent=!v?"Assim que houver uma gravação na aba Lives, ela aparece aqui.":ocupada?"Estou assistindo à live. Você pode usar as outras telas enquanto isso.":s==="erro"?"Não consegui ler esse vídeo. Tente de novo.":
+    v.kills?v.kills.length?`${v.kills.length} kill${v.kills.length>1?"s":""} sua${v.kills.length>1?"s":""} nessa live, ${v.kills.filter(k=>k.hs).length} de headshot.`:"Não achei kills suas nessa live. Só funciona com Valorant, com a lista de kills aparecendo no canto da tela.":"Ele lê o canto da tela em que o Valorant mostra quem matou quem.";
+  if(mudou("hlista",[v?.nome,v?.kills,HC(),$("hordem").value])){pararJogada();$("hachadas").hidden=!v?.kills?.length;listaH=v?.kills?jogadasDe(v):[];
+    const valor=j=>j.length*10+j.filter(k=>k.hs).length*6-Math.min(9,j.reduce((s,k)=>s+(k.tiros||6),0)/j.length);
+    const ord=$("hordem").value==="melhores"?[...listaH].sort((a,b)=>valor(b)-valor(a)||a[0].t-b[0].t):listaH;$("hlista").replaceChildren(...(v?ord.map(j=>cartaoJogada(v,j)):[]));contarH()}
+  if(mudou("hfeitos",[E.clipes.filter(c=>c.origem==="highlight"),E.plataformas])){const hs=E.clipes.filter(c=>c.origem==="highlight"),ok=hs.filter(c=>c.situacao!=="descartado"),fora=hs.filter(c=>c.situacao==="descartado");
+    $("hfeitos").hidden=!ok.length;sincronizar($("clipesh"),ok.map(montar));const n=ok.filter(c=>c.situacao==="revisar").length;$("contah").hidden=!n;$("contah").textContent=n;
+    $("hlixo").hidden=!fora.length;$("hlixotitulo").textContent=`Highlights descartados (${fora.length})`;
+    $("hdescartados").replaceChildren(...fora.map(c=>el("div",{className:"item"},el("span",{textContent:`${c.titulo}, ${nomeLive(c.live)}`}),el("button",{textContent:"Recuperar",onclick:()=>enviar("/api/recuperar",{id:c.id})}))))}}
+$("hlive").onchange=()=>{escolhidas.clear();desenharHighlights()};$("hordem").onchange=desenharHighlights;
+$("hprocurar").onclick=()=>enviar("/api/kills",{video:$("hlive").value});
+for(const i of document.querySelectorAll("[data-h]"))i.onchange=async()=>{const k=i.dataset.h,v=i.type==="checkbox"?i.checked:i.type==="number"||["minimo","max_tiros"].includes(k)?+i.value:i.value;await enviar("/api/config",{highlights:{...HC(),[k]:v}});i.blur()};
+async function criarH(juntar){const jogadas=prontasH().map(j=>j.map(k=>k.t));if(!jogadas.length)return;const r=await enviar("/api/highlight",{video:$("hlive").value,jogadas,juntar});if(!r)return;escolhidas.clear();for(const n of document.querySelectorAll(".jogada.sim")){n.classList.remove("sim");n.querySelector("input").checked=false}contarH();$("hmsg").textContent="Montando. Aparece em Seus highlights, no fim desta tela."}
+$("hcada").onclick=()=>criarH(false);$("hjuntar").onclick=()=>criarH(true);
 
 // ---- editor do clipe. Tudo guarda o tempo da gravação; tirar um pedaço nunca desloca texto, zoom ou música
 let editando=null,ed=null;const ev=$("evideo"),tela=$("ecanvas"),pincel=tela.getContext("2d");

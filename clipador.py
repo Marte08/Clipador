@@ -7,6 +7,7 @@ import difflib
 import hashlib
 import importlib
 import json
+import mimetypes
 import os
 import queue
 import re
@@ -31,7 +32,7 @@ import imageio_ffmpeg
 import requests
 
 RAIZ = Path(__file__).resolve().parent
-DADOS, CLIPES, APROVADOS = RAIZ / "dados", RAIZ / "clipes", RAIZ / "aprovados"
+DADOS, CLIPES, APROVADOS, MUSICAS = RAIZ / "dados", RAIZ / "clipes", RAIZ / "aprovados", RAIZ / "musicas"
 PORTA = 8765
 REPOSITORIO = "Marte08/Clipador"
 REINICIAR = 42                   # código de saída que faz o iniciar.bat abrir o programa de novo
@@ -294,36 +295,58 @@ def tempo_ass(s):
     return f"{cs // 360000}:{cs // 6000 % 60:02}:{cs // 100 % 60:02}.{cs % 100:02}"
 
 
-def criar_legenda(palavras, inicio, fim, destino):
-    """Legenda de até 3 palavras, com a palavra falada em destaque."""
-    fala = [(max(a, inicio) - inicio, min(b, fim) - inicio, re.sub(r"[{}\\]", "", t))
-            for a, b, t, *_ in palavras if b > inicio and a < fim]
-    grupos = []
-    for p in fala:
-        g = grupos[-1] if grupos else None
-        if g and len(g) < 3 and p[0] - g[-1][1] < 0.6 and g[-1][2][-1:] not in ".?!":
-            g.append(p)
-        else:
-            grupos.append([p])
+LEGENDA_PADRAO = {"cor": "#FFE14D", "tam": 84, "y": 0.396}
+
+
+def cor_ass(c):
+    """#RRGGBB da página vira &HBBGGRR& da legenda."""
+    return f"&H{c[5:7]}{c[3:5]}{c[1:3]}&".upper()
+
+
+def criar_legenda(palavras, inicio, fim, destino, formato="vertical", legenda=None, textos=()):
+    """Legenda de até 3 palavras, com a palavra falada em destaque, e os textos postos no editor."""
+    larg, alt = (1920, 1080) if formato == "tela" else (1080, 1920)
     linhas = [
-        "[Script Info]", "ScriptType: v4.00+", "PlayResX: 1080", "PlayResY: 1920", "WrapStyle: 0", "",
+        "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {larg}", f"PlayResY: {alt}", "WrapStyle: 0", "",
         "[V4+ Styles]",
         "Format: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BackColour, Bold, BorderStyle, "
         "Outline, Shadow, Alignment, MarginL, MarginR, MarginV",
-        "Style: P,Arial,84,&H00FFFFFF,&H00000000,&H00000000,-1,1,7,0,5,70,70,0", "",
+        "Style: P,Arial,84,&H00FFFFFF,&H00000000,&H00000000,-1,1,7,0,5,70,70,0",
+        "Style: F,Arial,84,&H00FFFFFF,&H00000000,&H00000000,-1,3,14,0,5,70,70,0", "",
         "[Events]", "Format: Layer, Start, End, Style, Text",
     ]
-    for n, g in enumerate(grupos):
-        for i, (a, b, _) in enumerate(g):
-            limite = grupos[n + 1][0][0] if n + 1 < len(grupos) else fim - inicio
-            ate = g[i + 1][0] if i + 1 < len(g) else min(b + 0.25, limite)
-            if ate <= a:
-                continue
-            texto = " ".join("{\\c&H4DE1FF&}" + t.upper() + "{\\c&HFFFFFF&}" if j == i else t.upper()
-                             for j, (_, _, t) in enumerate(g))
-            linhas.append(f"Dialogue: 0,{tempo_ass(a)},{tempo_ass(ate)},P,{{\\pos(540,760)}}{texto}")
+    vazio = len(linhas)
+    if legenda:
+        fala = [(max(a, inicio) - inicio, min(b, fim) - inicio, re.sub(r"[{}\\]", "", t))
+                for a, b, t, *_ in palavras if b > inicio and a < fim]
+        grupos = []
+        for p in fala:
+            g = grupos[-1] if grupos else None
+            if g and len(g) < 3 and p[0] - g[-1][1] < 0.6 and g[-1][2][-1:] not in ".?!":
+                g.append(p)
+            else:
+                grupos.append([p])
+        jeito = f"\\pos({larg // 2},{round(alt * legenda['y'])})\\fs{legenda['tam']}\\bord{legenda['tam'] / 12:.1f}"
+        for n, g in enumerate(grupos):
+            for i, (a, b, _) in enumerate(g):
+                limite = grupos[n + 1][0][0] if n + 1 < len(grupos) else fim - inicio
+                ate = g[i + 1][0] if i + 1 < len(g) else min(b + 0.25, limite)
+                if ate <= a:
+                    continue
+                texto = " ".join(f"{{\\c{cor_ass(legenda['cor'])}}}{t.upper()}{{\\c&HFFFFFF&}}" if j == i
+                                 else t.upper() for j, (_, _, t) in enumerate(g))
+                linhas.append(f"Dialogue: 0,{tempo_ass(a)},{tempo_ass(ate)},P,{{{jeito}}}{texto}")
+    for x in textos:
+        a, b = max(0, x["de"] - inicio), min(fim, x["ate"]) - inicio
+        if b <= a:
+            continue
+        conteudo = "\\N".join(re.sub(r"[{}\\]", "", t) for t in x["texto"].split("\n"))
+        borda = 14 if x["fundo"] else x["tam"] / 12
+        linhas.append(f"Dialogue: 1,{tempo_ass(a)},{tempo_ass(b)},{'F' if x['fundo'] else 'P'},"
+                      f"{{\\q2\\pos({round(larg * x['x'])},{round(alt * x['y'])})\\fs{x['tam']}\\bord{borda:.1f}"
+                      f"\\c{cor_ass(x['cor'])}\\fad(120,120)}}{conteudo}")
     destino.write_text("\n".join(linhas), encoding="utf-8")
-    return bool(grupos)
+    return len(linhas) > vazio
 
 
 _codificador = None
@@ -403,10 +426,12 @@ def aproximar(zooms, inicio, fim, forca, tamanho, taxa):
             f"s={tamanho}:fps={taxa},setsar=1")
 
 
-def filtro_vertical(cfg, zoom_cam="", zoom_jogo=""):
+def filtro_vertical(cfg, zoom_cam="", zoom_jogo="", quadro="dividido"):
     x, y, w, h = cfg["webcam"]
     pos = min(1, max(0, float(cfg["posicao_jogo"])))
     cobrir = "scale={0}:{1}:force_original_aspect_ratio=increase,crop={0}:{1}"
+    if quadro == "jogo":
+        return f"{cobrir.format(1080, 1920)}:(iw-1080)*{pos:.4f}:0,setsar=1{zoom_jogo},format=yuv420p"
     return (f"split[a][b];"
             f"[a]crop=iw*{w:.5f}:ih*{h:.5f}:iw*{x:.5f}:ih*{y:.5f},{cobrir.format(1080, 640)},setsar=1{zoom_cam}[cam];"
             f"[b]{cobrir.format(1080, 1280)}:(iw-1080)*{pos:.4f}:0,setsar=1{zoom_jogo}[jogo];"
@@ -474,9 +499,65 @@ def telas_do_clipe(cfg, formato, usar):
             min(8, max(1, float(cfg["final_seg"]))) if cfg["final"] else 0)
 
 
+TIPOS_DE_SOM = (".mp3", ".m4a", ".wav", ".ogg", ".opus", ".aac", ".flac")
+
+
+def conferir_montagem(m, inicio, fim, formato, cfg):
+    """Confere e completa o que veio do editor. Tempos são os da gravação; partes são o que fica no clipe."""
+    m = m or {}
+
+    def num(v, menor, maior, casas=3):
+        return round(min(maior, max(menor, float(v))), casas)
+
+    def cor(v, padrao):
+        return v if re.fullmatch(r"#[0-9a-fA-F]{6}", str(v)) else padrao
+    partes, antes = [], inicio
+    for a, b, v in m.get("partes") or [[inicio, fim, 1]]:
+        a, b = num(a, antes, fim), num(b, antes, fim)
+        if b - a >= 0.2:
+            partes.append([a, b, num(v, 0.5, 3, 2)])
+            antes = b
+    if not partes:
+        raise ValueError("O clipe ficou vazio.")
+    leg = {**LEGENDA_PADRAO, "ligada": bool(cfg["legendas"]) and formato != "tela", **(m.get("legenda") or {})}
+    textos = [{"texto": str(x["texto"]).strip()[:200], "de": num(x["de"], inicio, fim), "ate": num(x["ate"], inicio, fim),
+               "x": num(x["x"], 0, 1), "y": num(x["y"], 0, 1), "tam": int(num(x["tam"], 24, 260)),
+               "cor": cor(x["cor"], "#FFFFFF"), "fundo": bool(x.get("fundo"))}
+              for x in (m.get("textos") or [])[:20] if str(x["texto"]).strip()]
+    sons = [{"arquivo": Path(str(x["arquivo"])).name, "entra": num(x["entra"], inicio, fim),
+             "sai": num(x["sai"], inicio, fim), "de": num(x["de"], 0, 36000), "volume": num(x["volume"], 0, 1.5, 2),
+             "abaixar": bool(x.get("abaixar"))} for x in (m.get("sons") or [])[:8] if float(x["sai"]) > float(x["entra"])]
+    return {"partes": partes, "som": num(m.get("som", 1), 0, 2, 2), "sons": sons, "textos": textos,
+            "legenda": {"ligada": bool(leg["ligada"]), "cor": cor(leg["cor"], "#FFE14D"),
+                        "tam": int(num(leg["tam"], 40, 160)), "y": num(leg["y"], 0.05, 0.95)},
+            "quadro": "jogo" if m.get("quadro") == "jogo" and formato != "tela" else "dividido"}
+
+
+def no_clipe(t, partes):
+    """Instante da gravação -> instante do clipe pronto, já sem os pedaços tirados e com a velocidade."""
+    return sum((min(max(t, a), b) - a) / v for a, b, v in partes)
+
+
+def baixar_na_fala(palavras, partes, t0):
+    """Volume da música ao longo do tempo: cai para um terço enquanto você fala."""
+    falas = []
+    for p in palavras:
+        a, b = no_clipe(p[0], partes) - t0, no_clipe(p[1], partes) - t0
+        if b - a < 0.02 or b < 0:
+            continue
+        if falas and a - falas[-1][1] < 0.9:
+            falas[-1][1] = max(b, falas[-1][1])
+        else:
+            falas.append([a, b])
+    soma = "+".join(f"clip(min((t-{a - 0.25:.2f})/0.25\\,({b + 0.5:.2f}-t)/0.5)\\,0\\,1)" for a, b in falas[:60])
+    return f",volume='1-0.67*min(1\\,{soma})':eval=frame" if soma else ""
+
+
 def renderizar(video, inicio, fim, palavras, cfg, destino, formato="vertical", usar_telas=None,
-               zooms=()):
+               zooms=(), montagem=None):
     """Monta o arquivo e devolve quantos segundos a abertura ocupa."""
+    m = conferir_montagem(montagem, inicio, fim, formato, cfg)
+    partes = m["partes"]
     nome_ass = destino.stem + ".ass"
     temporarios = [destino.parent / nome_ass]
     with av.open(str(video)) as c:
@@ -492,40 +573,70 @@ def renderizar(video, inicio, fim, palavras, cfg, destino, formato="vertical", u
         filtro += ("scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:-1:-1,setsar=1" +
                    aproximar(zooms, inicio, fim, 0.15, "1920x1080", taxa) + ",format=yuv420p")
     else:
+        inteiro = m["quadro"] == "jogo"
         filtro += filtro_vertical(cfg, aproximar(zooms, inicio, fim, 0.3, "1080x640", taxa),
-                                  aproximar(zooms, inicio, fim, 0.15, "1080x1280", taxa))
-        if cfg["legendas"] and criar_legenda(palavras, inicio, fim, temporarios[0]):
-            filtro += f",ass={nome_ass}"
+                                  aproximar(zooms, inicio, fim, 0.15, "1080x1920" if inteiro else "1080x1280", taxa),
+                                  m["quadro"])
+    if criar_legenda(palavras, inicio, fim, temporarios[0], formato, m["legenda"] if m["legenda"]["ligada"] else None,
+                     m["textos"]):
+        filtro += f",ass={nome_ass}"
     abertura, final = telas_do_clipe(cfg, formato, usar_telas)
     entradas = ["-ss", f"{base:.3f}", "-t", f"{fim - base + 0.5:.3f}", "-i", str(video.resolve())]
-    filtro += f",fps={taxa},settb=1/{taxa},setpts=PTS-STARTPTS[v1]"
+    filtro += f",fps={taxa},settb=1/{taxa},setpts=PTS-STARTPTS[vb]"
     som = (f"[0:a:0]aresample=48000:async=1:first_pts=0,apad,atrim={corte},"
            f"asetpts=PTS-{inicio - base:.3f}/TB") if tem_som else \
         f"anullsrc=r=48000:cl=stereo,atrim=0:{fim - inicio:.2f}"
-    filtro += f";{som},aformat=sample_fmts=fltp:channel_layouts=stereo[a1]"
-    partes = []
-    for n, seg in ((0, abertura), (2, final)):
+    estereo = "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo"
+    filtro += f";{som},{estereo},volume={m['som']}[ab]"
+    n = len(partes)
+    if partes == [[inicio, fim, 1]]:
+        filtro += ";[vb]null[v1];[ab]anull[as]"
+    else:      # tudo o que está na imagem já foi posto; agora é só tirar pedaços e mudar a velocidade
+        filtro += f";[vb]split={n}" + "".join(f"[vp{i}]" for i in range(n))
+        filtro += f";[ab]asplit={n}" + "".join(f"[ap{i}]" for i in range(n))
+        for i, (a, b, v) in enumerate(partes):
+            a, b = a - inicio, b - inicio
+            filtro += (f";[vp{i}]trim={a:.3f}:{b:.3f},setpts=(PTS-{a:.3f}/TB)/{v},fps={taxa},settb=1/{taxa}[vq{i}]"
+                       f";[ap{i}]atrim={a:.3f}:{b:.3f},asetpts=PTS-{a:.3f}/TB{f',atempo={v}' if v != 1 else ''}[aq{i}]")
+        filtro += ";" + "".join(f"[vq{i}][aq{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=1[v1][as]"
+    telas = []
+    for k, seg in ((0, abertura), (2, final)):
         if not seg:
             continue
-        ass = destino.parent / f"{destino.stem}_{n}.ass"
+        ass = destino.parent / f"{destino.stem}_{k}.ass"
         criar_texto_da_tela(cfg, formato, seg, ass)
         temporarios.append(ass)
         entradas += ["-loop", "1", "-framerate", str(taxa), "-t", str(seg), "-i",
                      str(fundo_da_tela(formato).resolve())]
-        i = len(partes) + 1
-        some = f",fade=t=out:st={seg - 0.3:.2f}:d=0.3" if n == 0 else ""
+        i = len(telas) + 1
+        some = f",fade=t=out:st={seg - 0.3:.2f}:d=0.3" if k == 0 else ""
         filtro += (f";[{i}:v]ass={ass.name},setsar=1,fade=t=in:d=0.25{some},format=yuv420p,fps={taxa},"
-                   f"settb=1/{taxa}[v{n}]"
+                   f"settb=1/{taxa}[v{k}]"
                    f";anoisesrc=r=48000:c=pink:a=0.35:d={seg},bandpass=f=700:w=900,afade=t=in:d=0.18,"
-                   f"afade=t=out:st=0.18:d=0.5,aformat=sample_fmts=fltp:channel_layouts=stereo[a{n}]")
-        partes.append(n)
-    ordem = sorted(partes + [1])
-    filtro += ";" + "".join(f"[v{n}][a{n}]" for n in ordem) + f"concat=n={len(ordem)}:v=1:a=1[v][a]"
+                   f"afade=t=out:st=0.18:d=0.5,{estereo}[a{k}]")
+        telas.append(k)
+    i, postos = len(telas) + 1, ""
+    for x in m["sons"]:
+        arq = MUSICAS / x["arquivo"]
+        t0, dura = no_clipe(x["entra"], partes), no_clipe(x["sai"], partes) - no_clipe(x["entra"], partes)
+        if dura < 0.1 or not arq.is_file():
+            continue
+        entradas += ["-ss", f"{x['de']:.3f}", "-t", f"{dura + 0.2:.3f}", "-i", str(arq.resolve())]
+        some = min(0.8, dura / 3)
+        filtro += (f";[{i}:a:0]{estereo},asetpts=PTS-STARTPTS,atrim=0:{dura:.3f},volume={x['volume']}"
+                   f"{baixar_na_fala(palavras, partes, t0) if x['abaixar'] else ''},"
+                   f"afade=t=out:st={dura - some:.3f}:d={some:.3f},adelay={round(t0 * 1000)}:all=1[s{i}]")
+        postos += f"[s{i}]"
+        i += 1
+    filtro += f";[as]{postos}amix=inputs={postos.count('[') + 1}:duration=first:normalize=0," if postos else ";[as]"
+    filtro += "alimiter=limit=0.97:level=0[a1]"      # som somado não pode estourar
+    ordem = sorted(telas + [1])
+    filtro += ";" + "".join(f"[v{k}][a{k}]" for k in ordem) + f"concat=n={len(ordem)}:v=1:a=1[v][a]"
     tmp = destino.with_name(destino.stem + ".parcial.mp4")
     temporarios.append(tmp)
     try:
         rodar_ffmpeg([*entradas, "-filter_complex", filtro, "-map", "[v]", "-map", "[a]",
-                      *codificador(), "-maxrate", "12M", "-bufsize", "24M", "-c:a", "aac", "-b:a", "128k",
+                      *codificador(), "-maxrate", "12M", "-bufsize", "24M", "-c:a", "aac", "-b:a", "160k",
                       "-ar", "48000", "-ac", "2", "-movflags", "+faststart", str(tmp)], pasta=destino.parent)
         os.replace(tmp, destino)
     finally:
@@ -547,7 +658,8 @@ def formatos_de(escolha):
     return {"ambos": ["vertical", "tela"], "tela": ["tela"]}.get(escolha, ["vertical"])
 
 
-def criar_clipe(video, t, palavras, cfg, total, trecho=None, formato=None, origem="voz", zooms=None):
+def criar_clipe(video, t, palavras, cfg, total, trecho=None, formato=None, origem="voz", zooms=None,
+                montagem=None, correcoes=None):
     """Monta o clipe. Sem trecho, usa os segundos anteriores ao momento t."""
     fim = trecho[1] if trecho else max(1, t - cfg["margem_gatilho"])
     inicio = trecho[0] if trecho else max(0, fim - cfg["segundos_antes"])
@@ -556,16 +668,19 @@ def criar_clipe(video, t, palavras, cfg, total, trecho=None, formato=None, orige
     manual = zooms is not None
     if not manual:
         zooms = achar_reacoes(video, inicio, fim, palavras, cfg) if cfg["zoom"] else []
+    fala = corrigir_fala(palavras, correcoes)
     prontos = []
     for f in formatos_de(formato or cfg["formato"]):
         chave = secrets.token_hex(6)
-        prontos.append((chave, f, renderizar(video, inicio, fim, palavras, cfg, CLIPES / f"{chave}.mp4", f,
-                                              zooms=zooms)))
+        prontos.append((chave, f, renderizar(video, inicio, fim, fala, cfg, CLIPES / f"{chave}.mp4", f,
+                                              zooms=zooms, montagem=montagem)))
     for chave, f, abertura in prontos:
         mudar("clipes", chave, video=video.name, gatilho=t, inicio=round(inicio, 1), fim=round(fim, 1), total=total,
               situacao="revisar", legenda=cfg["hashtags"], versao=1, envios={}, criado=time.time(), formato=f,
               origem=origem, ouvido=ouvido, abertura=abertura, zooms=zooms,
-              zoom_manual=manual, telas=any(telas_do_clipe(cfg, f, None)))
+              zoom_manual=manual, telas=any(telas_do_clipe(cfg, f, None)),
+              **({"montagem": montagem, "dura": round(no_clipe(fim, montagem["partes"]), 1)} if montagem else {}),
+              **({"correcoes": correcoes} if correcoes else {}))
 
 
 def segunda_escuta(video, total, cfg, cache, achados):
@@ -654,25 +769,107 @@ def fala_do_clipe(video, inicio, fim):
     return ouvir(video, inicio, fim, config())
 
 
+def musicas():
+    """Biblioteca de sons do editor: os arquivos da pasta musicas."""
+    achadas = []
+    for p in sorted(MUSICAS.iterdir(), key=lambda p: p.name.lower()):
+        if p.suffix.lower() in TIPOS_DE_SOM:
+            try:
+                achadas.append({"arquivo": p.name, "nome": p.stem, "dura": duracao_guardada(p)})
+            except OSError:
+                pass
+    return achadas
+
+
+def guardar_musica(nome, entrada, tamanho):
+    """Recebe um som do seu PC e só guarda se for áudio de verdade."""
+    nome = re.sub(r"[^\w .()-]", "", Path(nome.replace("\\", "/")).name).strip(" .")[-90:]
+    if Path(nome).suffix.lower() not in TIPOS_DE_SOM:
+        raise ValueError("Use um arquivo de áudio: MP3, M4A, WAV, OGG, AAC ou FLAC.")
+    if not 0 < tamanho <= 80_000_000:
+        raise ValueError("O arquivo pode ter até 80 MB.")
+    tmp = MUSICAS / f"{secrets.token_hex(4)}.tmp"
+    try:
+        with tmp.open("wb") as f:
+            while tamanho > 0 and (dados := entrada.read(min(tamanho, 1 << 18))):
+                f.write(dados)
+                tamanho -= len(dados)
+        try:
+            with av.open(str(tmp)) as c:
+                tem = bool(c.streams.audio) and next(c.decode(audio=0), None)
+        except Exception:
+            tem = None
+        if not tem:
+            raise ValueError("Não consegui ler esse arquivo como áudio.")
+        os.replace(tmp, MUSICAS / nome)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return {"arquivo": nome}
+
+
+_trava_editor = threading.Lock()
+
+
+def previa_do_editor(video, a, b):
+    """Cópia leve do trecho, sem corte nem efeito: o editor desenha o resto por cima, na hora."""
+    import numpy as np
+    chave = hashlib.sha1(f"{video.name}|{a}|{b}|2".encode()).hexdigest()[:16]
+    mp4, jpg, onda = (DADOS / f"editor_{chave}.{x}" for x in ("mp4", "jpg", "json"))
+    with _trava_editor:
+        if not onda.exists():
+            tmp = DADOS / f"editor_{chave}.parcial.mp4"
+            with av.open(str(video)) as c:
+                som = ["-af", "aresample=48000:async=1:first_pts=0,apad", "-c:a", "aac", "-b:a", "128k", "-ac", "2"] \
+                    if c.streams.audio else []
+            rodar_ffmpeg(["-ss", f"{a:.3f}", "-t", f"{b - a:.3f}", "-i", str(video), "-map", "0:v:0", "-map", "0:a:0?",
+                          "-vf", "fps=30:start_time=0,scale=-2:540,format=yuv420p", "-c:v", "libx264",
+                          "-preset", "ultrafast", "-crf", "24", "-g", "15", *som, "-t", f"{b - a:.3f}",
+                          "-movflags", "+faststart", str(tmp)])
+            os.replace(tmp, mp4)
+            rodar_ffmpeg(["-i", str(mp4), "-vf", f"fps=24/{b - a:.3f},scale=96:54,tile=24x1", "-frames:v", "1",
+                          "-q:v", "5", str(jpg)])
+            altura = []
+            if som:
+                pcm = np.abs(np.frombuffer(rodar_ffmpeg(["-i", str(mp4), "-map", "0:a:0", "-ac", "1", "-ar", "8000",
+                                                         "-f", "s16le", "-"]), np.int16).astype(np.float32)) / 32768
+                n = len(pcm) // 800
+                altura = [round(float(x), 2) for x in pcm[:n * 800].reshape(n, 800).max(axis=1)]
+            gravar(onda, altura)
+        os.utime(onda)
+        velhos = sorted(DADOS.glob("editor_*.json"), key=lambda p: -p.stat().st_mtime)[8:]
+        for v in velhos:
+            for x in (".mp4", ".jpg", ".json"):
+                try:
+                    v.with_suffix(x).unlink(missing_ok=True)
+                except OSError:      # ainda aberto no navegador
+                    pass
+        return chave, json.loads(onda.read_text(encoding="utf-8"))
+
+
 def edicao(chave):
-    """O que o editor do clipe mostra: cada palavra com a correção atual e os zooms."""
+    """Tudo de que o editor precisa: o trecho com folga dos dois lados, a fala e a montagem atual."""
     c = estado()["clipes"][chave]
     video = listar_videos().get(c["video"])
     if not video:
         raise ValueError("A gravação original não está mais na pasta, então não dá para editar este clipe.")
+    cfg, formato = config(), c.get("formato", "vertical")
+    a = round(max(0, c["inicio"] - 20), 1)
+    b = round(min(duracao(video), c["fim"] + 20), 1)
     certas = c.get("correcoes", {})
     palavras = [{"chave": f"{p[0]:.2f}", "t": p[0], "fim": p[1], "texto": certas.get(f"{p[0]:.2f}", p[2]),
-                 "ouvido": p[2]} for p in fala_do_clipe(video, c["inicio"], c["fim"])
-                if p[1] > c["inicio"] and p[0] < c["fim"]]
-    return {"palavras": palavras, "zooms": c.get("zooms", []), "legendas": config()["legendas"]}
+                 "ouvido": p[2]} for p in fala_do_clipe(video, a, b) if p[1] > a and p[0] < b]
+    previa_id, onda = previa_do_editor(video, a, b)
+    return {"a": a, "b": b, "previa": previa_id, "onda": onda, "palavras": palavras, "zooms": c.get("zooms", []),
+            "montagem": conferir_montagem(c.get("montagem"), c["inicio"], c["fim"], formato, cfg),
+            "webcam": cfg["webcam"], "posicao": cfg["posicao_jogo"], "musicas": musicas()}
 
 
-def ajustar(chave, inicio, fim, telas=None, zooms=None, correcoes=None):
+def ajustar(chave, inicio, fim, telas=None, zooms=None, correcoes=None, montagem=None):
     c = estado()["clipes"][chave]
     video = listar_videos().get(c["video"])
     if not video:
         raise RuntimeError("A gravação original não está mais na pasta, então não dá para refazer o corte.")
-    trabalho.update(texto="Refazendo o corte", progresso=0.3)
+    trabalho.update(texto="Montando a edição", progresso=0.3)
     if correcoes is None:
         correcoes = c.get("correcoes", {})
     palavras = corrigir_fala(fala_do_clipe(video, inicio, fim), correcoes)
@@ -680,9 +877,11 @@ def ajustar(chave, inicio, fim, telas=None, zooms=None, correcoes=None):
     manual = zooms is not None or c.get("zoom_manual", False)
     if zooms is None:      # sem escolha sua: segue o layout
         zooms = c["zooms"] if manual else achar_reacoes(video, inicio, fim, palavras, cfg) if cfg["zoom"] else []
-    abertura = renderizar(video, inicio, fim, palavras, cfg, CLIPES / f"{chave}.mp4", formato, telas, zooms)
+    montagem = montagem or c.get("montagem")      # refazer pelo layout mantém o que você editou
+    abertura = renderizar(video, inicio, fim, palavras, cfg, CLIPES / f"{chave}.mp4", formato, telas, zooms, montagem)
     mudar("clipes", chave, inicio=inicio, fim=fim, abertura=abertura, zooms=zooms, zoom_manual=manual,
-          correcoes=correcoes, telas=any(telas_do_clipe(cfg, formato, telas)), versao=c["versao"] + 1, situacao="revisar")
+          correcoes=correcoes, telas=any(telas_do_clipe(cfg, formato, telas)), versao=c["versao"] + 1, situacao="revisar",
+          **({"montagem": montagem, "dura": round(no_clipe(fim, montagem["partes"]), 1)} if montagem else {}))
 
 
 # ---------------------------------------------------------------- busca de cenas
@@ -804,7 +1003,8 @@ def buscar_cena(video, texto):
     return {"momentos": momentos, "aviso": aviso}
 
 
-def criar_da_pagina(video, inicio, fim, formato, palavras=None, origem="busca", zooms=None):
+def criar_da_pagina(video, inicio, fim, formato, palavras=None, origem="busca", zooms=None, montagem=None,
+                    correcoes=None):
     """Monta na hora um clipe pedido na página."""
     if not (inicio >= 0 and 3 <= fim - inicio <= 180):
         raise ValueError("O clipe precisa ter entre 3 e 180 segundos.")
@@ -818,7 +1018,7 @@ def criar_da_pagina(video, inicio, fim, formato, palavras=None, origem="busca", 
             except ValueError:
                 palavras = ouvir(video, inicio, fim, cfg) if formato != "tela" and cfg["legendas"] else []
         criar_clipe(video, round(inicio, 1), palavras, cfg, total, (inicio, min(fim, total)), formato, origem,
-                    zooms)
+                    zooms, montagem, correcoes)
     finally:
         criando.discard(marca)
 
@@ -1278,7 +1478,7 @@ def publicar(chave, destinos):
 
 # ---------------------------------------------------------------- atualização pelo GitHub
 
-PROTEGIDAS = {"dados", "gravacoes", "clipes", "aprovados", ".venv"}
+PROTEGIDAS = {"dados", "gravacoes", "clipes", "aprovados", "musicas", ".venv"}
 
 
 def arquivos_do_pacote(pacote):
@@ -1487,6 +1687,13 @@ class Pagina(BaseHTTPRequestHandler):
             elif m := re.fullmatch(r"/clipe/([0-9a-f]{12})\.mp4", u.path):
                 nome = nome_do_arquivo(m[1], estado()["clipes"][m[1]]) if "baixar" in q else None
                 self.enviar_video(CLIPES / f"{m[1]}.mp4", nome)
+            elif m := re.fullmatch(r"/editor/([0-9a-f]{16})\.(mp4|jpg)", u.path):
+                self.enviar_video(DADOS / f"editor_{m[1]}.{m[2]}", tipo="video/mp4" if m[2] == "mp4" else "image/jpeg")
+            elif u.path == "/musica":
+                arq = MUSICAS / Path(q["nome"]).name
+                if arq.suffix.lower() not in TIPOS_DE_SOM:
+                    raise ValueError("Não é um som.")
+                self.enviar_video(arq, tipo=mimetypes.guess_type(arq.name)[0] or "audio/mpeg")
             elif u.path == "/tela":
                 campos = {k: q.get(k, "") for k in ("texto_cima", "texto_canal", "texto_baixo")}
                 self.enviar(tela_de_exemplo({**config(), **campos}, q.get("formato", "vertical")), "image/jpeg")
@@ -1549,7 +1756,7 @@ class Pagina(BaseHTTPRequestHandler):
             ff.stdout.close()
             ff.wait()
 
-    def enviar_video(self, arquivo, baixar_como=None):
+    def enviar_video(self, arquivo, baixar_como=None, tipo="video/mp4"):
         tamanho = arquivo.stat().st_size
         m = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
         a = int(m[1]) if m else 0
@@ -1557,7 +1764,7 @@ class Pagina(BaseHTTPRequestHandler):
         if a > b:
             return self.enviar("", codigo=416, extra={"Content-Range": f"bytes */{tamanho}"})
         self.send_response(206 if m else 200)
-        self.send_header("Content-Type", "video/mp4")
+        self.send_header("Content-Type", tipo)
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Content-Length", str(b - a + 1))
         if baixar_como:
@@ -1574,6 +1781,15 @@ class Pagina(BaseHTTPRequestHandler):
                 falta -= len(dados)
 
     def do_POST(self):
+        u = urllib.parse.urlparse(self.path)
+        if u.path == "/musica" and self.local() and self.headers.get("Content-Type") == "application/octet-stream":
+            try:
+                nome = urllib.parse.parse_qs(u.query)["nome"][0]
+                return self.enviar({**guardar_musica(nome, self.rfile, int(self.headers.get("Content-Length", 0))),
+                                    "musicas": musicas()})
+            except Exception as e:
+                self.close_connection = True
+                return self.enviar({"erro": str(e)}, codigo=400)
         if not self.local() or self.headers.get("Content-Type") != "application/json":
             self.close_connection = True
             return self.enviar({"erro": "Acesso negado"}, codigo=403)
@@ -1674,6 +1890,13 @@ class Pagina(BaseHTTPRequestHandler):
                         fila.put(("ajustar", k, (c["inicio"], c["fim"], None)))
                         quantos += 1
             return {"quantos": quantos}
+        if rota == "/api/musicas":
+            return {"musicas": musicas()}
+        if rota == "/api/apagar_musica":
+            arq = MUSICAS / Path(str(d["arquivo"])).name
+            if arq.suffix.lower() in TIPOS_DE_SOM:
+                arq.unlink(missing_ok=True)
+            return {"musicas": musicas()}
         chave = d["id"]
         if rota == "/api/edicao":
             return edicao(chave)
@@ -1683,7 +1906,10 @@ class Pagina(BaseHTTPRequestHandler):
             if not video:
                 raise ValueError("A gravação original não está mais na pasta.")
             outro = "vertical" if c.get("formato") == "tela" else "tela"
-            return criar_da_pagina(video, c["inicio"], c["fim"], outro,
+            m = c.get("montagem")
+            if m:      # o estilo da legenda e o enquadramento são de cada formato
+                m = conferir_montagem({**m, "legenda": None, "quadro": ""}, c["inicio"], c["fim"], outro, config())
+            return criar_da_pagina(video, c["inicio"], c["fim"], outro, montagem=m, correcoes=c.get("correcoes"),
                                    zooms=c["zooms"] if c.get("zoom_manual") else None)
         with trava:
             c = estado()["clipes"][chave]
@@ -1714,13 +1940,16 @@ class Pagina(BaseHTTPRequestHandler):
                 total = duracao(video) if video else c["total"]      # ao vivo, a gravação continua crescendo
                 if not (0 <= a < b <= total + 1 and 3 <= b - a <= 180):
                     raise ValueError("O clipe precisa ter entre 3 e 180 segundos, dentro da gravação.")
+                montagem = conferir_montagem(d["montagem"], a, b, c.get("formato"), config()) if d.get("montagem") else None
+                if montagem and no_clipe(b, montagem["partes"]) < 2:
+                    raise ValueError("O clipe precisa ter pelo menos 2 segundos.")
                 mudar("clipes", chave, situacao="ocupado", legenda=d["legenda"])
                 correcoes, zooms = d.get("correcoes"), d.get("zooms")
                 if correcoes is not None:
                     correcoes = {str(k)[:12]: str(v)[:60] for k, v in correcoes.items()}
                 if zooms is not None:
-                    zooms = sorted([round(float(x), 2), round(float(y), 2)] for x, y in zooms if a <= x < y <= b)[:12]
-                fila.put(("ajustar", chave, (a, b, d.get("telas"), zooms, correcoes)))
+                    zooms = sorted([round(float(x), 2), round(float(y), 2)] for x, y in zooms if a <= x < y <= b)[:20]
+                fila.put(("ajustar", chave, (a, b, d.get("telas"), zooms, correcoes, montagem)))
             elif rota == "/api/aprovar":
                 prontas = plataformas()
                 destinos = [x for x in d["destinos"] if x == "instagram" and prontas[x]
@@ -1736,7 +1965,7 @@ class Pagina(BaseHTTPRequestHandler):
 
 
 def main():
-    for p in (DADOS, CLIPES, APROVADOS, RAIZ / "gravacoes"):
+    for p in (DADOS, CLIPES, APROVADOS, MUSICAS, RAIZ / "gravacoes"):
         p.mkdir(exist_ok=True)
     for nome, padrao in (("config.json", CONFIG_PADRAO), ("credenciais.json", CREDENCIAIS_PADRAO)):
         if not (RAIZ / nome).exists():

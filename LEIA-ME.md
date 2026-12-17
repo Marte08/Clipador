@@ -55,10 +55,19 @@ Para mudar os clipes que já estão na lista, clique em **Aplicar nos clipes que
 
 ### Editar um clipe
 
-Em cada clipe, o botão **Editar** abre o editor, com o corte, a telinha, o texto da postagem e:
+Em cada clipe, o botão **Editar** abre o editor. O que você vê nele é o que sai no vídeo.
 
-- **Legenda:** corrija a palavra direto no campo ou deixe vazio para apagar.
-- **Zoom:** o Clipador aproxima a imagem quando a sua voz sobe bem acima do normal. Você pode mudar o momento, tirar ou adicionar zooms. Para desligar em todos os clipes, use a aba Layout.
+- **Linha do tempo:** puxe as pontas do vídeo para encurtar ou alongar. Para tirar um trecho do meio, clique em **Dividir aqui** no começo e no fim dele, clique no pedaço e em **Tirar**.
+- **Velocidade:** clique em um pedaço do vídeo e escolha de 0,5x a 3x.
+- **Texto:** escreva, escolha cor e tamanho e arraste na imagem.
+- **Legenda:** corrija palavras e mude cor, tamanho e altura.
+- **Zoom:** adicione, arraste ou tire.
+- **Música e som:** traga músicas e efeitos do seu PC e ajuste os volumes. Eles ficam guardados na pasta `musicas`.
+- **Enquadramento:** webcam e jogo, ou só o jogo.
+
+Teclas: espaço toca, S divide, Delete tira, setas andam, Ctrl+Z desfaz.
+
+Clique em **Salvar e montar** para refazer o vídeo. O TikTok pode tirar o som de vídeos com música comercial; para usar uma música do próprio TikTok, escolha na hora de postar.
 
 ### Buscar cena
 

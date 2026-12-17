@@ -7,6 +7,7 @@ dados/
 gravacoes/
 clipes/
 aprovados/
+musicas/
 *.ts
 *.mp4
 *.mkv

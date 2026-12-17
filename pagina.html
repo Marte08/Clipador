@@ -156,10 +156,40 @@ dialog h2{font-size:23px}
 .musicas button{padding:4px 10px;font-size:14px}
 .passos{margin:0;padding-left:22px;display:grid;gap:8px;max-width:75ch}
 code{background:var(--campo);padding:2px 6px;border-radius:4px;overflow-wrap:anywhere}
+/* editor do clipe */
+#editar{width:min(1560px,calc(100vw - 24px));height:calc(100vh - 24px);overflow:hidden}
+.editor{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;gap:14px;padding:18px 22px}
+.emeio{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(330px,1fr);gap:22px;min-height:0}
+.etela{background:var(--noite);border-radius:12px;display:grid;place-items:center;min-height:0;min-width:0;overflow:hidden;padding:10px}
+#ecanvas{max-width:100%;max-height:100%;min-height:0;border-radius:6px;background:#000;touch-action:none}
+.elado{display:flex;flex-direction:column;gap:14px;min-height:0}
+.eabas{display:flex;flex-wrap:wrap;gap:6px}.eabas button{padding:6px 12px;font-size:14px}.eabas [aria-selected=true]{background:var(--acao);border-color:var(--acao);color:#fff}
+#epainel{overflow:auto;flex:1;min-height:0;display:grid;gap:14px;align-content:start;padding:2px 6px 8px 2px}
+#epainel .grade2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#epainel input[type=color]{padding:3px;height:42px;cursor:pointer}
+.ebarra{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.ebarra button{padding:7px 13px;font-size:15px}.ebarra .tempo{font-variant-numeric:tabular-nums;min-width:112px;text-align:center}
+.ezoomlt{margin-left:auto;display:flex;align-items:center;gap:10px}.ezoomlt input{width:130px!important;margin:0!important}
+.elinha{display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;max-height:34vh;overflow-y:auto}
+.enomes{font-size:13px;color:var(--suave)}.enomes div,.etrilhas .faixa1{margin-bottom:5px}.enomes div{display:flex;align-items:center}
+.erola{overflow-x:auto;overflow-y:hidden;padding-bottom:4px}
+.etrilhas{position:relative;min-width:100%;user-select:none;touch-action:none}
+.faixa1{position:relative;background:var(--noite);border-radius:6px;overflow:hidden}
+.faixa1.tempos{background:transparent;cursor:pointer;font-size:12px;color:var(--suave);font-variant-numeric:tabular-nums}.faixa1.tempos span{position:absolute;bottom:1px;padding-left:4px;border-left:1px solid var(--linha)}
+.faixa1 img{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none;-webkit-user-drag:none}
+.faixa1 canvas{position:absolute;left:0;right:0;bottom:0;width:100%;height:26px;pointer-events:none}
+.fora{position:absolute;top:0;bottom:0;background:#0d0203d9;pointer-events:none}
+.bl{position:absolute;top:0;bottom:0;border-radius:6px;background:var(--sangue);border:2px solid transparent;color:#fff;font-size:13px;line-height:1.2;display:flex;align-items:center;padding:0 12px;overflow:hidden;white-space:nowrap;cursor:grab;min-width:6px}
+.bl.parte{background:transparent;border-color:var(--vermelho);cursor:pointer;align-items:start;padding-top:4px;text-shadow:0 1px 3px #000}
+.bl.som{background:var(--vinho3);border-color:var(--sangue)}
+.bl.sel{border-color:var(--creme);box-shadow:inset 0 0 0 1px var(--creme)}
+.bl b{position:absolute;top:0;bottom:0;width:9px;cursor:ew-resize;background:#f7e9e633}.bl b:first-of-type{left:0}.bl b:last-of-type{right:0}.bl:hover b,.bl.sel b{background:var(--creme)}
+.cursor{position:absolute;top:0;bottom:0;width:2px;background:var(--creme);box-shadow:0 0 0 1px var(--noite);pointer-events:none;z-index:4}
+.somlinha{display:flex;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--linha)}.somlinha span:first-child{flex:1;min-width:0}.somlinha button{padding:4px 11px;font-size:14px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 @media(max-width:860px){body{grid-template-columns:minmax(0,1fr);align-content:start}
   #nova{margin:12px 0 0}aside{position:static;height:auto;padding:14px}aside::after{display:none}.marca{padding-bottom:12px}
   nav{display:flex;overflow-x:auto}nav button{white-space:nowrap}.pe{padding:12px 4px 0;margin:0}main{padding:22px 16px 70px}
+  #editar{overflow:auto}.editor{height:auto;grid-template-rows:none;padding:14px}.emeio{grid-template-columns:minmax(0,1fr)}#ecanvas{max-height:46vh}#epainel{overflow:visible}.elinha{max-height:none;grid-template-columns:50px minmax(0,1fr)}.ezoomlt{margin-left:0}
   .busca,.achado-linha,.telas,.live .linha2,.postar{grid-template-columns:minmax(0,1fr)}.telas>div:first-child{max-width:170px}.postar video{position:static;max-height:40vh}
   .grade{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}.grade.deitados{grid-template-columns:minmax(0,1fr)}.acoes{flex-wrap:wrap}.acoes>:first-child{flex-basis:100%}}
 </style>
@@ -267,19 +297,20 @@ code{background:var(--campo);padding:2px 6px;border-radius:4px;overflow-wrap:any
     <div class="grupo"><h2>Versão</h2><p id="versao"></p><button id="procurar">Procurar atualização</button></div>
   </section>
 </main>
-<dialog id="editar" aria-labelledby="etitulo"><div class="postar">
-  <div><video id="evideo" controls playsinline></video></div>
-  <form id="eform">
-    <div class="fila entre"><h2 id="etitulo">Editar clipe</h2><button type="button" class="leve" id="efechar">Fechar</button></div>
-    <div class="bloco"><h3>Corte</h3><div id="ecorte" style="width:100%"></div>
-      <label><input type="checkbox" id="etelas"> Telinha do canal no começo e no final</label></div>
-    <div class="bloco" id="eleg"><h3>Legenda</h3><p class="peq suave">Corrija a palavra direto no campo. Deixe vazio para apagar. Ao clicar, o vídeo vai para aquele ponto.</p><div class="palavras" id="epalavras"></div></div>
-    <div class="bloco"><h3>Zoom nas reações</h3><div id="ezooms" style="display:grid;gap:8px"></div>
-      <button type="button" id="eaddzoom">Adicionar zoom no ponto do vídeo</button></div>
-    <div class="bloco" id="epostagem"><h3>Texto da postagem</h3><textarea id="etexto" rows="2" maxlength="2200" aria-label="Texto da postagem"></textarea></div>
-    <p id="eerro" class="erro" role="alert"></p>
-    <div><button class="forte" id="esalvar">Salvar edição</button></div>
-  </form></div></dialog>
+<dialog id="editar" aria-labelledby="etitulo"><div class="editor">
+  <header class="fila entre"><h2 id="etitulo">Editar clipe</h2><div class="fila"><span id="edura" class="suave peq"></span><button type="button" class="leve" id="efechar">Fechar</button><button type="button" class="forte" id="esalvar">Salvar e montar</button></div></header>
+  <div class="emeio">
+    <div class="etela"><canvas id="ecanvas"></canvas><video id="evideo" playsinline preload="auto" hidden></video></div>
+    <div class="elado"><div class="eabas" id="eabas" role="tablist"></div><div id="epainel"></div><p id="eerro" class="erro" role="alert"></p></div>
+  </div>
+  <div class="ebarra">
+    <button type="button" id="etocar" class="forte" title="Espaço">Tocar</button><span id="etempo" class="tempo"></span>
+    <button type="button" id="edividir" title="Tecla S">Dividir aqui</button><button type="button" id="etirar" title="Tecla Delete">Tirar</button>
+    <button type="button" id="evoltar" title="Ctrl+Z">Desfazer</button><button type="button" id="erefazer" title="Ctrl+Shift+Z">Refazer</button>
+    <label class="ezoomlt">Ampliar linha do tempo<input type="range" id="eampliar" min="1" max="6" step=".5" value="1"></label>
+  </div>
+  <div class="elinha"><div class="enomes" id="enomes"></div><div class="erola" id="erola"><div class="etrilhas" id="etrilhas"></div></div></div>
+</div></dialog>
 <dialog id="postar" aria-labelledby="ptitulo"><div class="postar">
   <div><video id="pvideo" controls playsinline></video></div>
   <form id="pform">
@@ -347,7 +378,7 @@ function cartao(c){
     el("p",{className:"peq suave uma",title:`${nomeLive(c.video)}${c.ouvido?`. Ouvi “${c.ouvido}”`:""}`,textContent:c.ouvido?`Ouvi “${c.ouvido}”`:nomeLive(c.video)})));
   const video=el("video",{src:`/clipe/${c.id}.mp4?v=${c.versao}`,preload:"none",playsInline:true,poster:`/capa/${c.id}.jpg?v=${c.versao}`});
   const ver=el("button",{className:"ver",ariaLabel:"Assistir ao clipe",innerHTML:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg>',onclick:()=>{document.querySelectorAll(".midia video").forEach(x=>x!==video&&x.pause());ver.hidden=true;dur.hidden=true;video.controls=true;video.play().catch(()=>{})}});
-  const dur=el("span",{className:"dura",textContent:relogio(c.fim-c.inicio)});
+  const dur=el("span",{className:"dura",textContent:relogio(c.dura??c.fim-c.inicio)});
   const caixa=el("article",{className:"clipe "+(tela?"tela":"vertical")},el("div",{className:"midia"},
     video,ver,dur),corpo);
   for(const v of Object.values(c.envios))corpo.append(el("p",{className:"peq "+(v.ok?"ok":"erro"),textContent:v.msg}));
@@ -510,41 +541,187 @@ async function atualizar(){
     $("tiktokconectar").hidden=p.tiktok||!p.tiktok_configurado;$("tiktoksair").hidden=!p.tiktok;$("tiktokguia").open=!p.tiktok_configurado}
 }
 
-// ---- editor do clipe
-let editando=null,ed=null;
-const noVideo=t=>t-editando.inicio+(editando.abertura||0), naLive=()=>$("evideo").currentTime-(editando.abertura||0)+editando.inicio;
-async function abrirEditor(c){const d=await enviar("/api/edicao",{id:c.id});if(!d)return;
-  tocando?.soltar();editando=c;ed={palavras:d.palavras,zooms:d.zooms.map(z=>[...z]),corte:{inicio:c.inicio,fim:c.fim}};$("ecorte").replaceChildren(ajusteTempo(ed.corte,()=>{}));$("etelas").checked=!!c.telas;$("etexto").value=c.legenda;$("epostagem").hidden=c.formato==="tela";$("eerro").textContent="";
-  $("eleg").hidden=c.formato==="tela";$("evideo").src=`/clipe/${c.id}.mp4?v=${c.versao}`;
-  $("epalavras").replaceChildren(...(d.palavras.length?d.palavras.map(p=>{
-    const i=el("input",{value:p.texto,size:Math.max(2,p.texto.length),title:p.texto===p.ouvido?"":`Ouvi: ${p.ouvido}`,ariaLabel:`Palavra aos ${relogio(p.t-c.inicio)}`});
-    const pinta=()=>{i.size=Math.max(2,i.value.length);i.classList.toggle("mudou",!!i.value.trim()&&i.value!==p.ouvido);i.classList.toggle("apagada",!i.value.trim())};
-    i.oninput=()=>{p.texto=i.value;pinta()};i.onfocus=()=>{$("evideo").pause();$("evideo").currentTime=Math.max(0,noVideo(p.t))};p.n=i;pinta();return i}):[el("p",{className:"peq suave",textContent:"Nenhuma fala neste trecho."})]));
-  if(!d.legendas)$("epalavras").prepend(el("p",{className:"peq erro",textContent:"As legendas estão desligadas na aba Layout."}));
-  desenharZooms();$("editar").showModal()}
-function desenharZooms(){ed.zooms.sort((a,b)=>a[0]-b[0]);
-  $("ezooms").replaceChildren(...(ed.zooms.length?ed.zooms.map(z=>{const t=el("span",{textContent:`aos ${relogio(z[0]-editando.inicio)}`});
-    const mexe=d=>{const n=z[0]+d;if(n<editando.inicio||n+1.2>editando.fim)return;z[1]=Math.min(editando.fim,z[1]+d);z[0]=n;t.textContent=`aos ${(n-editando.inicio).toFixed(1).replace(".",",")} s`;$("evideo").currentTime=noVideo(n)};
-    return el("div",{className:"zoomlinha"},el("div",{className:"passo"},el("button",{type:"button",textContent:"−",ariaLabel:"Zoom meio segundo antes",onclick:()=>mexe(-.5)}),t,el("button",{type:"button",textContent:"+",ariaLabel:"Zoom meio segundo depois",onclick:()=>mexe(.5)})),
-      el("button",{type:"button",className:"leve",textContent:"Ver",onclick:()=>{$("evideo").currentTime=Math.max(0,noVideo(z[0])-.5);$("evideo").play()}}),
-      el("button",{type:"button",className:"leve",textContent:"Tirar",onclick:()=>{ed.zooms=ed.zooms.filter(x=>x!==z);desenharZooms()}}))}):[el("p",{className:"peq suave",textContent:"Nenhum zoom neste clipe. Pare o vídeo na reação e adicione um."})]))}
-$("eaddzoom").onclick=()=>{const t=naLive();$("eerro").textContent="";
-  if(t<editando.inicio||t+1.2>editando.fim)return $("eerro").textContent="Pare o vídeo dentro da jogada, fora da abertura e do final.";
-  if(ed.zooms.some(z=>Math.abs(z[0]-t)<2))return $("eerro").textContent="Já existe um zoom perto desse ponto.";
-  ed.zooms.push([Math.round(t*100)/100,Math.round(Math.min(editando.fim,t+1.7)*100)/100]);desenharZooms()};
-$("evideo").ontimeupdate=()=>{if(!ed)return;const t=naLive();for(const p of ed.palavras)p.n?.classList.toggle("agora",t>=p.t&&t<p.fim)};
-$("editar").onclose=()=>{$("evideo").pause();$("evideo").removeAttribute("src");$("evideo").load();editando=ed=null};
-$("efechar").onclick=()=>$("editar").close();
-$("eform").onkeydown=e=>{if(e.key==="Enter"&&e.target.tagName==="INPUT")e.preventDefault()};
-$("eform").onsubmit=async e=>{e.preventDefault();const c=editando,texto=$("etexto").value,{inicio,fim}=ed.corte;$("esalvar").disabled=true;
-  const correcoes=Object.fromEntries(ed.palavras.filter(p=>p.texto.trim()!==p.ouvido.trim()).map(p=>[p.chave,p.texto.trim()]));
-  for(const [k,v] of Object.entries(c.correcoes||{}))if(!ed.palavras.some(p=>p.chave===k))correcoes[k]=v;
-  const antes=JSON.stringify([c.inicio,c.fim,!!c.telas,c.zooms||[],Object.entries(c.correcoes||{}).sort()]),
-    depois=JSON.stringify([inicio,fim,$("etelas").checked,ed.zooms,Object.entries(correcoes).sort()]);
-  try{if(antes===depois)await pedir("/api/texto",{id:c.id,titulo:texto});   // só o texto mudou: não precisa refazer o vídeo
-    else await pedir("/api/ajustar",{id:c.id,inicio,fim,telas:$("etelas").checked,legenda:texto,zooms:ed.zooms,correcoes});
+// ---- editor do clipe. Tudo guarda o tempo da gravação; tirar um pedaço nunca desloca texto, zoom ou música
+let editando=null,ed=null;const ev=$("evideo"),tela=$("ecanvas"),pincel=tela.getContext("2d");
+const ABAS={corte:"Corte",texto:"Texto",legenda:"Legenda",zoom:"Zoom",musica:"Música e som",quadro:"Enquadramento",post:"Postagem"};
+const CORES=["#FFFFFF","#FFE14D","#FF4B3E","#34D6C4","#7CFF6B"],copia=x=>JSON.parse(JSON.stringify(x));
+const limite=(v,a,b)=>Math.min(b,Math.max(a,v)),cent=v=>Math.round(v*100)/100,comVirgula=v=>String(v).replace(".",",");
+const ini=()=>ed.m.partes[0][0],fimC=()=>ed.m.partes.at(-1)[1];
+const noPronto=t=>ed.m.partes.reduce((s,[a,b,v])=>s+(Math.min(Math.max(t,a),b)-a)/v,0);
+const relogioD=s=>{s=Math.max(0,s);return `${s/60|0}:${String((s%60).toFixed(1)).padStart(4,"0").replace(".",",")}`};
+const parteEm=t=>ed.m.partes.find(p=>t>=p[0]-.01&&t<p[1]);
+
+async function abrirEditor(c){avisar("");const d=await enviar("/api/edicao",{id:c.id});if(!d)return;
+  tocando?.soltar();editando=c;
+  ed={d,A:d.a,B:d.b,t:c.inicio,m:d.montagem,zooms:d.zooms,cor:Object.fromEntries(d.palavras.filter(p=>p.texto!==p.ouvido).map(p=>[p.chave,p.texto])),telas:!!c.telas,post:c.legenda,
+    sel:null,aba:"corte",hist:[],pos:-1,sujo:true,zoomlt:1,fim:false,armado:false};
+  ev.src=`/editor/${d.previa}.mp4`;ev.hidden=true;tela.width=c.formato==="tela"?960:540;tela.height=c.formato==="tela"?540:960;
+  $("eerro").textContent="";$("eampliar").value=1;$("efechar").textContent="Fechar";marcar();$("editar").showModal();abaDo("corte");linha();ir(c.inicio);requestAnimationFrame(quadroAQuadro)}
+const dados=()=>({m:ed.m,zooms:ed.zooms,cor:ed.cor,telas:ed.telas,post:ed.post});
+function marcar(){ed.zooms.sort((a,b)=>a[0]-b[0]);const s=JSON.stringify(dados());if(s!==ed.hist[ed.pos]){ed.hist.length=ed.pos+1;ed.hist.push(s);ed.pos++}botoes();ed.sujo=true}
+function viajar(d){const s=ed.hist[ed.pos+d];if(!s)return;ed.pos+=d;Object.assign(ed,JSON.parse(s));ed.sel=null;botoes();linha();painel();ed.sujo=true}
+function botoes(){$("evoltar").disabled=ed.pos<1;$("erefazer").disabled=ed.pos>=ed.hist.length-1;$("etirar").disabled=!ed.sel||(ed.sel.tipo==="parte"&&ed.m.partes.length<2);
+  $("edura").textContent=`Clipe com ${relogioD(noPronto(fimC()))}${ed.telas?", mais as telinhas":""}`}
+const mudouAlgo=()=>ed.pos>0||ed.hist[0]!==JSON.stringify(dados());
+
+// ---- tocar
+let ctx=null,ganhoVideo=null;const sonsTocando=new Map();
+function ligarSom(){if(ctx)return ctx.resume();try{ctx=new AudioContext();ganhoVideo=ctx.createGain();ctx.createMediaElementSource(ev).connect(ganhoVideo).connect(ctx.destination)}catch{ctx=null}}
+function ir(t){ed.t=limite(t,ed.A,ed.B-.05);ev.currentTime=ed.t-ed.A;ed.sujo=true;cursor()}
+function tocar(){if(!ev.paused)return parar();ligarSom();let t=ed.t;if(t>=fimC()-.05||t<ini())t=ini();else if(!parteEm(t))t=ed.m.partes.find(p=>p[0]>t)[0];
+  ir(t);ev.play().catch(()=>{});$("etocar").textContent="Pausar"}
+function parar(){ev.pause();calar();$("etocar").textContent="Tocar"}
+function calar(){for(const x of sonsTocando.values())x.a.pause()}
+function volumeNaFala(t){let s=0;for(const p of ed.d.palavras)s=Math.max(s,limite(Math.min((t-p.t+.25)/.25,(p.fim+.5-t)/.5),0,1));return 1-.67*s}
+function tocarSons(){const f=noPronto(ed.t);ed.m.sons.forEach((x,i)=>{const chave=i+x.arquivo;let o=sonsTocando.get(chave);
+    const a0=noPronto(x.entra),a1=noPronto(x.sai),vale=f>=a0&&f<a1;if(!vale)return o?.a.pause();
+    if(!o){const a=new Audio(`/musica?nome=${encodeURIComponent(x.arquivo)}`);o={a,g:null};if(ctx){o.g=ctx.createGain();ctx.createMediaElementSource(a).connect(o.g).connect(ctx.destination)}sonsTocando.set(chave,o)}
+    const quer=x.de+f-a0,v=x.volume*(x.abaixar?volumeNaFala(ed.t):1)*limite((a1-f)/.8,0,1);if(o.g)o.g.gain.value=v;else o.a.volume=Math.min(1,v);
+    if(o.a.paused||Math.abs(o.a.currentTime-quer)>.25){if(Math.abs(o.a.currentTime-quer)>.1)o.a.currentTime=quer;if(quer<(o.a.duration||1e9))o.a.play().catch(()=>{})}});
+  for(const [k,o] of sonsTocando)if(!ed.m.sons.some((x,i)=>i+x.arquivo===k)){o.a.pause();sonsTocando.delete(k)}}
+function quadroAQuadro(){if(!ed)return;
+  if(!ev.paused&&!ev.seeking){ed.t=ed.A+ev.currentTime;let p=parteEm(ed.t);
+    if(!p){const prox=ed.m.partes.find(q=>q[0]>ed.t);if(prox){ev.currentTime=prox[0]-ed.A;p=prox}else{parar();ed.t=fimC()-.05}}
+    if(p&&ev.playbackRate!==p[2])ev.playbackRate=p[2];
+    if(ganhoVideo)ganhoVideo.gain.value=ed.m.som;else ev.volume=Math.min(1,ed.m.som);if(!ev.paused)tocarSons();ed.sujo=true;cursor(true)}
+  if(ed.sujo&&ev.readyState>1){ed.sujo=false;desenhar()}
+  requestAnimationFrame(quadroAQuadro)}
+ev.onseeked=ev.onloadeddata=()=>{if(ed)ed.sujo=true};ev.onended=()=>{if(ed)parar()};
+ev.onerror=()=>{if(ed)$("eerro").textContent="O navegador não conseguiu abrir a prévia deste clipe."};
+
+// ---- desenho: a mesma montagem que o clipe pronto vai ter
+function cobrir(sx,sy,sw,sh,dx,dy,dw,dh,pos,z){const e=Math.max(dw/sw,dh/sh),w=dw/e/z,h=dh/e/z,w1=dw/e,h1=dh/e;
+  pincel.drawImage(ev,sx+(sw-w1)*pos+(w1-w)/2,sy+(sh-h1)/2+(h1-h)/2,w,h,dx,dy,dw,dh)}
+function forcaZoom(){let s=0;for(const [a,b] of ed.zooms)s+=limite(Math.min((ed.t-a)/.15,(b-ed.t)/.3),0,1);return Math.min(1,s)}
+const palavrasCertas=()=>ed.d.palavras.map(p=>({...p,texto:(ed.cor[p.chave]??p.ouvido).trim()})).filter(p=>p.texto&&p.fim>ini()&&p.t<fimC());
+function legendaAgora(){const g=[];for(const p of palavrasCertas()){const u=g.at(-1);if(u&&u.length<3&&p.t-u.at(-1).fim<.6&&!/[.?!]$/.test(u.at(-1).texto))u.push(p);else g.push([p])}
+  for(let n=0;n<g.length;n++)for(let i=0;i<g[n].length;i++){const p=g[n][i],ate=g[n][i+1]?.t??Math.min(p.fim+.25,g[n+1]?.[0].t??1e9);if(ed.t>=p.t&&ed.t<ate)return {grupo:g[n],i}}}
+const unidade=()=>tela.width/(editando.formato==="tela"?1920:1080),fonte=tam=>`bold ${tam/1.117}px Arial,"Liberation Sans",sans-serif`;
+function medida(x){const u=unidade();pincel.font=fonte(x.tam*u);const l=x.texto.split("\n"),h=x.tam*u;return {l,h,larg:Math.max(...l.map(t=>pincel.measureText(t).width)),alt:h*l.length}}
+function escrever(t,x,y,tam,cor,borda=true){pincel.textAlign="left";pincel.textBaseline="middle";pincel.lineJoin="round";if(borda){pincel.lineWidth=tam/6;pincel.strokeStyle="#000";pincel.strokeText(t,x,y)}pincel.fillStyle=cor;pincel.fillText(t,x,y)}
+function desenhar(){const W=tela.width,H=tela.height,vw=ev.videoWidth,vh=ev.videoHeight,z=forcaZoom(),u=unidade();if(!vw)return;pincel.fillStyle="#000";pincel.fillRect(0,0,W,H);
+  if(editando.formato==="tela"){const e=Math.min(W/vw,H/vh),k=1+.15*z;pincel.drawImage(ev,vw*(1-1/k)/2,vh*(1-1/k)/2,vw/k,vh/k,(W-vw*e)/2,(H-vh*e)/2,vw*e,vh*e)}
+  else if(ed.m.quadro==="jogo")cobrir(0,0,vw,vh,0,0,W,H,ed.d.posicao,1+.15*z);
+  else{const [x,y,w,h]=ed.d.webcam;cobrir(0,0,vw,vh,0,H/3,W,H*2/3,ed.d.posicao,1+.15*z);cobrir(x*vw,y*vh,w*vw,h*vh,0,0,W,H/3,.5,1+.3*z)}
+  const L=ed.m.legenda,a=L.ligada&&legendaAgora();
+  if(a){const tam=L.tam*u;pincel.font=fonte(tam);const esp=pincel.measureText(" ").width,ps=a.grupo.map((p,i)=>({t:p.texto.toUpperCase(),w:pincel.measureText(p.texto.toUpperCase()).width,cor:i===a.i?L.cor:"#FFFFFF"}));
+    const soma=q=>q.reduce((s,p)=>s+p.w,0)+esp*(q.length-1),cabe=W-140*u;let ls=[ps];
+    if(soma(ps)>cabe&&ps.length>1){const cortes=ps.slice(1).map((_,i)=>[ps.slice(0,i+1),ps.slice(i+1)]);ls=cortes.sort((p,q)=>Math.max(...p.map(soma))-Math.max(...q.map(soma)))[0]}
+    ls.forEach((q,n)=>{let x=(W-soma(q))/2;const y=H*L.y+(n-(ls.length-1)/2)*tam;for(const p of q){escrever(p.t,x,y,tam,p.cor);x+=p.w+esp}})}
+  ed.m.textos.forEach((x,i)=>{const escolhido=ed.sel?.tipo==="texto"&&ed.sel.i===i;if(ed.t<x.de||ed.t>=x.ate)return;
+    const {l,h,larg,alt}=medida(x),cx=W*x.x,cy=H*x.y,b=14*u;pincel.globalAlpha=ev.paused?1:limite(Math.min((ed.t-x.de)/.12,(x.ate-ed.t)/.12),0,1);
+    l.forEach((t,n)=>{const w=pincel.measureText(t).width,y=cy+(n-(l.length-1)/2)*h;if(x.fundo){pincel.fillStyle="#000";pincel.fillRect(cx-w/2-b,y-h/2-b,w+2*b,h+2*b)}});
+    l.forEach((t,n)=>escrever(t,cx-pincel.measureText(t).width/2,cy+(n-(l.length-1)/2)*h,h,x.cor,!x.fundo));pincel.globalAlpha=1;
+    if(escolhido&&ev.paused){pincel.strokeStyle="#f7e9e6";pincel.lineWidth=2;pincel.setLineDash([7,5]);pincel.strokeRect(cx-larg/2-b,cy-alt/2-b,larg+2*b,alt+2*b);pincel.setLineDash([])}});
+  if(!parteEm(ed.t)&&ev.paused&&ed.t<fimC()-.06){pincel.fillStyle="#0d0203b0";pincel.fillRect(0,0,W,H);pincel.font=fonte(34);pincel.textAlign="center";pincel.fillStyle="#f7e9e6";pincel.fillText("Fora do clipe",W/2,H/2)}}
+// arrastar o texto direto na imagem
+tela.onpointerdown=e=>{const r=tela.getBoundingClientRect(),P=q=>[(q.clientX-r.left)/r.width,(q.clientY-r.top)/r.height],[x,y]=P(e);
+  const i=ed.m.textos.findLastIndex(q=>{if(ed.t<q.de||ed.t>=q.ate)return false;const m=medida(q);return Math.abs(x-q.x)*tela.width<m.larg/2+16&&Math.abs(y-q.y)*tela.height<m.alt/2+16});
+  if(i<0)return tocar();parar();escolher("texto",i);const q=ed.m.textos[i],dx=q.x-x,dy=q.y-y;
+  puxar(e,(_,f)=>{const [a,b]=P(f);q.x=limite(a+dx,0,1);q.y=limite(b+dy,0,1);if(Math.abs(q.x-.5)<.02)q.x=.5;ed.sujo=true})};
+
+// ---- linha do tempo
+function puxar(e,mover){e.preventDefault();const x0=e.clientX,larg=$("etrilhas").clientWidth,m=f=>{if(ed)mover((f.clientX-x0)/larg*(ed.B-ed.A),f)},fim=()=>{removeEventListener("pointermove",m);removeEventListener("pointerup",fim);removeEventListener("pointercancel",fim);if(ed){marcar();linha();painel()}};
+  addEventListener("pointermove",m);addEventListener("pointerup",fim);addEventListener("pointercancel",fim)}
+function ima(t,fora=[]){const perto=(ed.B-ed.A)/$("etrilhas").clientWidth*7;for(const x of [ed.t,...ed.m.partes.flatMap(p=>[p[0],p[1]])])if(!fora.includes(x)&&Math.abs(x-t)<perto)return x;return t}
+const escolher=(tipo,i)=>{ed.sel={tipo,i};abaDo({parte:"corte",zoom:"zoom",texto:"texto",som:"musica"}[tipo]);linha();botoes();ed.sujo=true};
+const pct=t=>(t-ed.A)/(ed.B-ed.A)*100;
+function cursor(segue){const c=$("etrilhas").querySelector(".cursor");if(!c)return;c.style.left=pct(ed.t)+"%";$("etempo").textContent=`${relogioD(noPronto(ed.t))} de ${relogioD(noPronto(fimC()))}`;
+  if(segue){const r=$("erola"),x=pct(ed.t)/100*$("etrilhas").clientWidth;if(x<r.scrollLeft||x>r.scrollLeft+r.clientWidth-30)r.scrollLeft=x-60}}
+// blocos que se cruzam no tempo vão para linhas diferentes
+function camadas(lista,a,b){const fins=[];return lista.map((x,i)=>[x,i]).sort((p,q)=>a(p[0])-a(q[0])).map(([x,i])=>{let n=fins.findIndex(f=>f<=a(x)+.001);if(n<0)n=fins.length;fins[n]=b(x);return {x,i,n}})}
+function bloco(tipo,i,a,b,texto,mover){const n=el("div",{className:`bl ${tipo}${ed.sel?.tipo===tipo&&ed.sel.i===i?" sel":""}`,title:texto,style:`left:${pct(a)}%;width:${pct(b)-pct(a)}%`},texto,el("b"),el("b"));
+  n.onpointerdown=e=>{const lado=e.target.tagName==="B"?(e.target===n.querySelector("b")?"a":"b"):"";e.stopPropagation();
+    if(tipo==="parte"&&!lado){parar();irDoEvento(e)}escolher(tipo,i);if(tipo==="parte"&&!lado)return puxar(e,(_,f)=>irDoEvento(f));
+    puxar(e,d=>{mover(lado,d);ed.sujo=true;linha();cursor()})};return n}
+const irDoEvento=e=>{const r=$("etrilhas").getBoundingClientRect();ir(ed.A+(e.clientX-r.left)/r.width*(ed.B-ed.A))};
+const mexer=(a0,b0,min,poe)=>(lado,d)=>{if(lado==="a")poe(limite(ima(a0+d,[a0]),ed.A,b0-min),b0,lado);else if(lado==="b")poe(a0,limite(ima(b0+d,[b0]),a0+min,ed.B),lado);else{const x=limite(ima(a0+d,[a0,b0]),ed.A,ed.B-(b0-a0));poe(x,x+b0-a0,lado)}};
+function linha(){const {A,B,m}=ed,T=$("etrilhas"),nomes=[],faixas=[];T.style.width=ed.zoomlt*100+"%";
+  const por=(nome,alt,nos,cls="")=>{nomes.push(el("div",{textContent:nome,style:`height:${alt}px`}));const f=el("div",{className:"faixa1 "+cls,style:`height:${alt}px`},...nos);faixas.push(f);return f};
+  const passo=[1,2,5,10,15,30,60].find(p=>(B-A)/p<=12*ed.zoomlt)||60,ts=[];for(let t=Math.ceil(A/passo)*passo;t<B;t+=passo)ts.push(el("span",{textContent:relogio(t),style:`left:${pct(t)}%`}));
+  por("",20,ts,"tempos");
+  const buracos=[];let x=A;for(const p of m.partes){buracos.push([x,p[0]]);x=p[1]}buracos.push([x,B]);
+  const onda=el("canvas",{width:1200,height:52}),o=onda.getContext("2d"),q=ed.d.onda;o.fillStyle="#f7e9e6b0";q.forEach((v,i)=>{const h=Math.max(1,v*50);o.fillRect(i/q.length*1200,52-h,Math.max(1,1200/q.length-.4),h)});
+  por("Vídeo",64,[el("img",{src:`/editor/${ed.d.previa}.jpg`,alt:"",draggable:false}),onda,...buracos.filter(([a,b])=>b-a>.01).map(([a,b])=>el("div",{className:"fora",style:`left:${pct(a)}%;width:${pct(b)-pct(a)}%`})),
+    ...m.partes.map((p,i)=>{const antes=i?m.partes[i-1][1]:A,depois=m.partes[i+1]?.[0]??B;return bloco("parte",i,p[0],p[1],p[2]!==1?comVirgula(p[2])+"x":"",mexer(p[0],p[1],.3,(a,b)=>{p[0]=cent(Math.max(antes,a));p[1]=cent(Math.min(depois,b))}))})]);
+  por("Zoom",26,ed.zooms.map((z,i)=>bloco("zoom",i,z[0],z[1],"Zoom",mexer(z[0],z[1],.6,(a,b)=>{z[0]=cent(a);z[1]=cent(b)}))));
+  const tx=camadas(m.textos,t=>t.de,t=>t.ate),nt=Math.max(1,...tx.map(t=>t.n+1));for(let n=0;n<nt;n++)por(n?"":"Texto",28,tx.filter(t=>t.n===n).map(({x:t,i})=>bloco("texto",i,t.de,t.ate,t.texto.replace(/\n/g," "),mexer(t.de,t.ate,.3,(a,b)=>{t.de=cent(a);t.ate=cent(b)}))));
+  const sx=camadas(m.sons,s=>s.entra,s=>s.sai),ns=Math.max(1,...sx.map(s=>s.n+1));for(let n=0;n<ns;n++)por(n?"":"Música",30,sx.filter(s=>s.n===n).map(({x:s,i})=>{const de0=s.de,a0=s.entra;return bloco("som",i,s.entra,s.sai,s.arquivo.replace(/\.\w+$/,""),mexer(s.entra,s.sai,.3,(a,b,lado)=>{s.entra=cent(a);s.sai=cent(b);if(lado==="a")s.de=cent(Math.max(0,de0+a-a0))}))}));
+  $("enomes").replaceChildren(...nomes);T.replaceChildren(...faixas,el("div",{className:"cursor"}));cursor()}
+$("etrilhas").onpointerdown=e=>{parar();irDoEvento(e);ed.sel=null;linha();botoes();puxar(e,(_,f)=>irDoEvento(f))};
+$("eampliar").oninput=e=>{ed.zoomlt=+e.target.value;linha();cursor(true)};
+
+// ---- ações
+function falha(t){$("eerro").textContent=t||""}
+function dividir(){falha();const i=ed.m.partes.findIndex(p=>ed.t>p[0]+.3&&ed.t<p[1]-.3);if(i<0)return falha("Pare o vídeo dentro do clipe, longe das pontas, para dividir.");
+  const p=ed.m.partes[i],t=cent(ed.t);ed.m.partes.splice(i,1,[p[0],t,p[2]],[t,p[1],p[2]]);marcar();escolher("parte",i+1)}
+function tirar(){falha();const s=ed.sel;if(!s)return;if(s.tipo==="parte"){if(ed.m.partes.length<2)return falha("Este é o único pedaço. Divida antes de tirar.");ed.m.partes.splice(s.i,1)}
+  else ({zoom:ed.zooms,texto:ed.m.textos,som:ed.m.sons})[s.tipo].splice(s.i,1);ed.sel=null;marcar();linha();painel();botoes()}
+$("etocar").onclick=tocar;$("edividir").onclick=dividir;$("etirar").onclick=tirar;$("evoltar").onclick=()=>viajar(-1);$("erefazer").onclick=()=>viajar(1);
+
+// ---- painel
+function abaDo(k){if(k)ed.aba=k;const pode=Object.keys(ABAS).filter(a=>a!=="post"||editando.formato!=="tela");
+  $("eabas").replaceChildren(...pode.map(a=>el("button",{type:"button",role:"tab",ariaSelected:String(a===ed.aba),textContent:ABAS[a],onclick:()=>{if(ed.sel&&{parte:"corte",zoom:"zoom",texto:"texto",som:"musica"}[ed.sel.tipo]!==a){ed.sel=null;linha();botoes()}abaDo(a)}})));painel()}
+const nota=t=>el("p",{className:"peq suave",textContent:t}),botao=(t,f,cls="")=>el("button",{type:"button",textContent:t,className:cls,onclick:f});
+function regulador(nome,v,min,max,passo,mostra,poe){const n=el("span",{textContent:mostra(v)}),i=el("input",{type:"range",min,max,step:passo,value:v,ariaLabel:nome});
+  i.oninput=()=>{poe(+i.value);n.textContent=mostra(+i.value);ed.sujo=true};i.onchange=()=>{marcar();linha()};return el("label",{},nome+": ",n,i)}
+const marcador=(nome,v,poe)=>el("label",{},el("input",{type:"checkbox",checked:v,onchange:e=>{poe(e.target.checked);marcar();painel()}})," "+nome);
+const cores=(v,poe)=>el("label",{},"Cor",el("input",{type:"color",value:v.toLowerCase(),oninput:e=>{poe(e.target.value.toUpperCase());ed.sujo=true},onchange:marcar}));
+const escolhas=(nome,ops,v,poe)=>{const id="e"+Math.random().toString(36).slice(2);return el("div",{className:"escolha",style:"flex-wrap:wrap"},...ops.map(([k,t])=>el("label",{},el("input",{type:"radio",name:id,checked:k===v,ariaLabel:`${nome}: ${t}`,onchange:()=>{poe(k);marcar();linha();painel()}}),t)))};
+const pc=v=>Math.round(v*100)+"%";
+const PAINEIS={
+  corte(){const i=ed.sel?.tipo==="parte"?ed.sel.i:ed.m.partes.length===1?0:-1,p=ed.m.partes[i];return [
+    nota("Puxe as pontas do vídeo na linha do tempo para encurtar ou alongar. Para tirar um trecho do meio: divida no começo dele, divida no fim, clique no pedaço e em Tirar."),
+    el("div",{className:"fila"},botao("Começar aqui",()=>{const t=cent(ed.t),q=ed.m.partes;if(t>fimC()-.5)return falha("Esse ponto fica depois do fim do clipe.");falha();while(q[0][1]<=t+.3)q.shift();q[0][0]=t;ed.sel=null;marcar();linha();painel()}),
+      botao("Terminar aqui",()=>{const t=cent(ed.t),q=ed.m.partes;if(t<ini()+.5)return falha("Esse ponto fica antes do começo do clipe.");falha();while(q.at(-1)[0]>=t-.3)q.pop();q.at(-1)[1]=t;ed.sel=null;marcar();linha();painel()})),
+    ...(p?[el("h3",{textContent:ed.m.partes.length>1?`Velocidade do pedaço ${i+1}`:"Velocidade"}),escolhas("Velocidade",[.5,.75,1,1.25,1.5,2,3].map(v=>[v,comVirgula(v)+"x"]),p[2],v=>p[2]=v)]:[nota("Clique em um pedaço do vídeo para mudar a velocidade dele.")])]},
+  texto(){const t=ed.sel?.tipo==="texto"&&ed.m.textos[ed.sel.i];return [
+    botao("Adicionar texto",()=>{if(ed.m.textos.length>=20)return;parar();const de=cent(limite(ed.t,ed.A,ed.B-3));ed.m.textos.push({texto:"Seu texto",de,ate:cent(de+3),x:.5,y:.18,tam:editando.formato==="tela"?90:110,cor:"#FFFFFF",fundo:false});marcar();escolher("texto",ed.m.textos.length-1);$("epainel").querySelector("textarea").select()}),
+    ...(t?[el("label",{},"O que escrever",el("textarea",{rows:2,maxLength:200,value:t.texto,oninput:e=>{t.texto=e.target.value;ed.sujo=true},onchange:()=>{marcar();linha()}})),
+      regulador("Tamanho",t.tam,30,240,2,v=>v,v=>t.tam=v),el("div",{className:"grade2"},cores(t.cor,v=>t.cor=v),el("div",{style:"align-self:end;padding-bottom:10px"},marcador("Fundo preto",t.fundo,v=>t.fundo=v))),
+      el("div",{className:"fila"},...CORES.map(c=>el("button",{type:"button",title:c,ariaLabel:"Cor "+c,style:`background:${c};width:34px;height:34px;padding:0`,onclick:()=>{t.cor=c;marcar();painel()}}))),
+      nota("Arraste o texto na imagem para mudar de lugar e o bloco dele na linha do tempo para mudar a hora.")]:[nota("O texto entra no ponto em que o vídeo está parado. Clique em um texto para editar.")])]},
+  legenda(){const L=ed.m.legenda,ps=ed.d.palavras.filter(p=>p.fim>ini()&&p.t<fimC());return [marcador("Mostrar a legenda da sua fala",L.ligada,v=>L.ligada=v),
+    ...(L.ligada?[el("div",{className:"grade2"},cores(L.cor,v=>L.cor=v),regulador("Tamanho",L.tam,40,160,2,v=>v,v=>L.tam=v)),regulador("Altura na tela",L.y,.05,.95,.01,pc,v=>L.y=v),nota("Corrija a palavra direto no campo. Deixe vazio para apagar."),
+      ps.length?el("div",{className:"palavras",style:"max-height:none"},...ps.map(p=>{const v=ed.cor[p.chave]??p.ouvido,i=el("input",{value:v,size:Math.max(2,v.length),title:`Ouvi: ${p.ouvido}`,ariaLabel:`Palavra aos ${relogio(p.t)}`});
+        const pinta=()=>{i.size=Math.max(2,i.value.length);i.classList.toggle("mudou",!!i.value.trim()&&i.value!==p.ouvido);i.classList.toggle("apagada",!i.value.trim())};
+        i.oninput=()=>{if(i.value===p.ouvido)delete ed.cor[p.chave];else ed.cor[p.chave]=i.value.trim();pinta();ed.sujo=true};i.onchange=marcar;i.onfocus=()=>{parar();ir(p.t+.02)};pinta();return i})):nota("Nenhuma fala neste trecho.")]:[])]},
+  zoom(){return [botao("Adicionar zoom aqui",()=>{falha();const a=cent(limite(ed.t,ed.A,ed.B-1.7));if(ed.zooms.length>=20||ed.zooms.some(z=>a<z[1]&&a+1.7>z[0]))return falha("Já existe um zoom nesse ponto.");const z=[a,cent(a+1.7)];ed.zooms.push(z);marcar();escolher("zoom",ed.zooms.indexOf(z))}),
+    nota(ed.zooms.length?"Arraste o zoom na linha do tempo para mudar a hora e puxe as pontas para durar mais ou menos. Para apagar, clique nele e em Tirar.":"Nenhum zoom neste clipe. Pare o vídeo na reação e adicione um.")]},
+  musica(){const x=ed.sel?.tipo==="som"&&ed.m.sons[ed.sel.i],arq=el("input",{type:"file",accept:"audio/*,.mp3,.m4a,.wav,.ogg,.opus,.aac,.flac",hidden:true,onchange:()=>subir(arq.files[0])});
+    const dura=x&&(ed.d.musicas.find(q=>q.arquivo===x.arquivo)?.dura||x.de+1);return [
+    regulador("Volume da live",ed.m.som,0,2,.05,pc,v=>ed.m.som=v),
+    ...(x?[el("h3",{textContent:x.arquivo.replace(/\.\w+$/,"")}),regulador("Volume",x.volume,0,1.5,.05,pc,v=>x.volume=v),regulador("Começar a música em",x.de,0,Math.max(1,dura-1),.5,relogio,v=>{x.de=v;calar()}),marcador("Abaixar enquanto eu falo",x.abaixar,v=>x.abaixar=v)]:[]),
+    el("h3",{textContent:"Suas músicas e efeitos"}),el("div",{},botao("Trazer do PC",()=>arq.click()),arq),
+    el("div",{},...ed.d.musicas.map(q=>{const nome=el("span",{className:"uma",textContent:q.nome,title:q.nome});return el("div",{className:"somlinha"},nome,el("span",{className:"peq suave",textContent:relogio(q.dura)}),
+      el("button",{type:"button",textContent:"Ouvir",onclick:e=>{const b=e.target;if(b.textContent==="Parar"){audio.pause();return}parar();audio.src=`/musica?nome=${encodeURIComponent(q.arquivo)}`;audio.play().then(()=>b.textContent="Parar").catch(()=>{});audio.addEventListener("pause",()=>b.textContent="Ouvir",{once:true})}}),
+      el("button",{type:"button",textContent:"Usar",onclick:()=>porSom(q)}))})),
+    nota("Clique em Usar para pôr o som no ponto em que o vídeo está parado. Dá para usar vários, como música e efeito."),
+    nota("O TikTok pode tirar o som de vídeos com música comercial. Para usar uma música do próprio TikTok, escolha na hora de postar.")]},
+  quadro(){return [...(editando.formato!=="tela"?[escolhas("Enquadramento",[["dividido","Webcam e jogo"],["jogo","Só o jogo"]],ed.m.quadro,v=>ed.m.quadro=v)]:[nota("Este clipe é em tela cheia, igual à transmissão.")]),
+    marcador("Telinha do canal no começo e no final",ed.telas,v=>ed.telas=v),nota("As telinhas não aparecem nesta prévia. Elas entram quando o clipe é montado.")]},
+  post(){return [el("label",{},"Texto da postagem",el("textarea",{rows:4,maxLength:2200,value:ed.post,oninput:e=>ed.post=e.target.value,onchange:marcar}))]}};
+function painel(){$("epainel").replaceChildren(...PAINEIS[ed.aba]())}
+function porSom(q){falha();if(ed.m.sons.length>=8)return falha("Dá para usar até 8 sons por clipe.");audio.pause();const entra=cent(limite(ed.t,ini(),fimC()-.5));ed.m.sons.push({arquivo:q.arquivo,entra,sai:cent(Math.min(fimC(),entra+Math.max(.5,q.dura))),de:0,volume:q.dura>15?.35:.8,abaixar:q.dura>15});marcar();escolher("som",ed.m.sons.length-1)}
+async function subir(f){if(!f)return;falha("");const aqui=ed;try{const r=await fetch(`/musica?nome=${encodeURIComponent(f.name)}`,{method:"POST",headers:{"Content-Type":"application/octet-stream"},body:f}),j=await r.json();if(!r.ok)throw Error(j.erro);if(ed!==aqui)return;
+    ed.d.musicas=j.musicas;porSom(j.musicas.find(q=>q.arquivo===j.arquivo))}catch(x){if(ed===aqui)falha(x.message)}}
+
+// ---- teclado, fechar e salvar
+$("editar").onkeydown=e=>{if(!ed||/^(TEXTAREA|SELECT)$/.test(e.target.tagName)||(e.target.tagName==="INPUT"&&!/^(checkbox|radio|range)$/.test(e.target.type)))return;const k=e.key.toLowerCase();
+  if(e.ctrlKey||e.metaKey){if(k==="z"){e.preventDefault();viajar(e.shiftKey?1:-1)}else if(k==="y"){e.preventDefault();viajar(1)}return}
+  if(k===" "){e.preventDefault();tocar()}else if(k==="s")dividir();else if(k==="delete"||k==="backspace")tirar();
+  else if((k==="arrowleft"||k==="arrowright")&&e.target.tagName!=="INPUT"){e.preventDefault();parar();ir(ed.t+(k==="arrowleft"?-1:1)*(e.shiftKey?1:.1))}};
+$("editar").onkeyup=e=>{if(e.key===" "&&e.target.tagName==="BUTTON")e.preventDefault()};
+function fechar(){if(mudouAlgo()&&!ed.armado){ed.armado=true;$("efechar").textContent="Sair sem salvar?";const a=ed;setTimeout(()=>{if(ed===a){ed.armado=false;$("efechar").textContent="Fechar"}},4000);return}$("editar").close()}
+$("efechar").onclick=fechar;$("editar").oncancel=e=>{e.preventDefault();fechar()};
+$("editar").onclose=()=>{parar();audio.pause();sonsTocando.clear();editando=ed=null;ev.removeAttribute("src");ev.load()};
+$("esalvar").onclick=async()=>{const c=editando,a=ini(),b=fimC();falha();parar();$("esalvar").disabled=true;
+  const so=s=>JSON.stringify({...JSON.parse(s),post:0}),soTexto=so(ed.hist[0])===so(JSON.stringify(dados()));
+  try{if(b-a>180)throw Error("Do começo ao fim, o clipe pode cobrir até 3 minutos da live.");
+    if(soTexto)await pedir("/api/texto",{id:c.id,titulo:ed.post});   // só o texto mudou: não precisa refazer o vídeo
+    else await pedir("/api/ajustar",{id:c.id,inicio:a,fim:b,telas:ed.telas,legenda:ed.post,zooms:ed.zooms.map(([x,y])=>[Math.max(a,x),Math.min(b,y)]).filter(([x,y])=>y-x>.3),correcoes:ed.cor,montagem:ed.m});
     $("editar").close();atualizar()}
-  catch(x){$("eerro").textContent=x.message}finally{$("esalvar").disabled=false}};
+  catch(x){falha(x.message)}finally{$("esalvar").disabled=false}};
 
 // ---- conferir e postar no TikTok
 const QUEM={PUBLIC_TO_EVERYONE:"Todos",MUTUAL_FOLLOW_FRIENDS:"Amigos",FOLLOWER_OF_CREATOR:"Seguidores",SELF_ONLY:"Somente eu"};
@@ -569,7 +746,7 @@ async function trocarModo(){const m=modoPostar(),c=postando;$("perro").textConte
     $("pconta").textContent=`Postando em ${x.creator_nickname} (@${x.creator_username})`;
     $("pquem").replaceChildren(el("option",{value:"",textContent:"Escolha",disabled:true,selected:true}),...x.privacy_level_options.map(k=>el("option",{value:k,textContent:QUEM[k]||k})));
     $("pinterage").replaceChildren(...[["comentarios","Permitir comentários","comment_disabled"],["dueto","Permitir dueto","duet_disabled"],["costura","Permitir costura","stitch_disabled"]].map(([k,n,f])=>el("label",{},el("input",{type:"checkbox",value:k,disabled:x[f]})," "+n)))
-    if(c.fim-c.inicio>x.max_video_post_duration_sec)$("perro").textContent=`Sua conta só posta vídeos de até ${x.max_video_post_duration_sec} segundos.`}
+    if((c.dura??c.fim-c.inicio)>x.max_video_post_duration_sec)$("perro").textContent=`Sua conta só posta vídeos de até ${x.max_video_post_duration_sec} segundos.`}
   catch(e){$("pconta").textContent="";$("perro").textContent=e.message}
   if(modoPostar()!=="direto")$("pconta").textContent="";conferir()}
 function conferir(){const pago=$("ppago").checked&&$("pcomercial").checked,so=[...$("pquem").options].find(o=>o.value==="SELF_ONLY");

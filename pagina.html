@@ -30,7 +30,8 @@ button:disabled{opacity:.5;cursor:default}
 input,textarea,select{font:inherit;color:var(--texto);background:var(--campo);border:1px solid var(--linha);border-radius:8px;padding:9px 12px;width:100%}
 input:hover,textarea:hover,select:hover{border-color:var(--acao)}
 input::placeholder{color:var(--dica)}textarea{resize:vertical}
-input[type=checkbox]{width:18px;height:18px;vertical-align:-3px;accent-color:var(--acao)}
+input[type=checkbox]{appearance:none;width:18px;height:18px;padding:0;flex:none;vertical-align:-5px;border-color:var(--suave);border-radius:5px;cursor:pointer}
+input[type=checkbox]:checked{border-color:var(--acao);background:var(--acao) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.5 8.5 3 3 6-7'/%3E%3C/svg%3E") center/100%}
 input[type=range]{padding:0;accent-color:var(--acao)}
 label{display:block;font-size:14px;color:var(--suave)}
 label>input:not([type=checkbox]),label>select,label>textarea{margin-top:5px}
@@ -39,7 +40,8 @@ label>input:not([type=checkbox]),label>select,label>textarea{margin-top:5px}
 
 /* menu lateral, com o horizonte de Marte da logo no rodapé */
 aside{position:sticky;top:0;height:100vh;background:var(--sangue);color:#fff;display:flex;flex-direction:column;padding:22px 14px;overflow:hidden;isolation:isolate}
-aside::after{content:"";position:absolute;z-index:-1;left:50%;bottom:-490px;width:620px;height:620px;transform:translateX(-50%);border-radius:50%;background:var(--noite);border-top:4px solid var(--vermelho)}
+aside::after{content:"";position:absolute;z-index:-1;left:50%;bottom:-490px;width:620px;height:620px;transform:translateX(-50%);border-radius:50%;background:var(--vinho3);border-top:4px solid var(--vermelho)}
+aside:has(#agora:not([hidden]))::after{bottom:-385px}
 .marca{display:flex;gap:12px;align-items:center;padding:0 8px 24px}.marca img{border-radius:13px;flex:none;box-shadow:0 0 0 2px #fff3}
 nav{display:grid;gap:4px}
 nav button{display:flex;align-items:center;gap:12px;font-family:var(--titulo);font-size:16px;font-weight:600;text-align:left;border-color:transparent;background:transparent;color:#fff;padding:10px 12px}

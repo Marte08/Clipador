@@ -80,9 +80,11 @@ A versão anterior fica guardada em `dados/versao_anterior`.
 
 ## Palavras que criam um clipe
 
-Por padrão: "clipa", "clipe" e "alguém clipa". Como "clipe" também aparece em conversa, ele ignora frases como "esse clipe", "o clipe" ou "meu clipe". Para mudar as palavras, use a aba Ajustes.
+Por padrão: "clipa", "clipe", "clipar" e "alguém clipa". Como "clipe" também aparece em conversa, ele ignora frases como "esse clipe", "o clipe" ou "meu clipe". Para mudar as palavras, use a aba Ajustes.
 
 ## Se ele não ouvir o "clipa"
+
+- Na aba **Lives**, clique em **Procurar de novo**. Ele ouve a live duas vezes e mostra os **Trechos em dúvida**, em que você pode ouvir e criar o clipe com um clique.
 
 - Fale a palavra separada, com uma pequena pausa antes.
 - No OBS, grave o microfone também em uma faixa de áudio só dele. Se for a faixa 2, coloque `"faixa_microfone": 1` no `config.json` (a contagem começa em 0). A faixa 1 deve continuar com o som completo, porque é ela que vai para o clipe.
